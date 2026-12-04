@@ -124,10 +124,14 @@ flowchart TD
 | Pandas | Historical dataset processing |
 | NumPy | Numerical and vector operations |
 | RAG | Historical knowledge retrieval architecture |
+|React|Frontend user interface development|
+|JavaScript|Frontend application logic|
+|Vite|Frontend development server and production build|
 | Vector Similarity Search | Identifying related historical defects |
 | SQLite / Database Layer | Structured bug and knowledge-base storage, subject to configured database engine |
 | Git & GitHub | Version control and project management |
 | VS Code | Development environment |
+
 
 ### Core AI/ML Concepts
 
