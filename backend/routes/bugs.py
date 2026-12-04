@@ -1,18 +1,25 @@
+
 import hashlib
 import json
-import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
-from agents.triage_agent import triage_bug
-from agents.log_analysis_agent import analyze_logs
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+
+from agents.triage_agent import triage_bug
+from agents.log_analysis_agent import analyze_logs
+from agents.root_cause_agent import analyze_root_cause
+from agents.duplicate_detection_agent import detect_duplicates
+from agents.remediation_agent import generate_remediation
 from app_database import get_connection
 from schemas import BugReportOut, BugSubmissionResponse
 from retrieval import find_similar_bugs
+
+
 router = APIRouter(tags=["Bug Reports"])
+
 UPLOAD_DIR = Path(__file__).resolve().parents[1] / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
@@ -21,23 +28,45 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 MAX_FILES = 5
 SEVERITIES = {"Low", "Medium", "High", "Critical"}
 
+
+# ============================================================
+# FILE VALIDATION
+# ============================================================
+
 def validate_file_content(filename: str, content: bytes):
     ext = Path(filename).suffix.lower()
+
     if ext == ".pdf" and not content.startswith(b"%PDF-"):
-        raise HTTPException(400, detail=f"{filename}: file does not appear to be a valid PDF.")
+        raise HTTPException(
+            400,
+            detail=f"{filename}: file does not appear to be a valid PDF."
+        )
+
     if ext == ".json":
         try:
             json.loads(content.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise HTTPException(400, detail=f"{filename}: invalid JSON file.")
+            raise HTTPException(
+                400,
+                detail=f"{filename}: invalid JSON file."
+            )
+
     if ext in {".txt", ".log", ".csv"}:
         try:
             content.decode("utf-8-sig")
         except UnicodeDecodeError:
-            raise HTTPException(400, detail=f"{filename}: file must be UTF-8 text.")
+            raise HTTPException(
+                400,
+                detail=f"{filename}: file must be UTF-8 text."
+            )
 
+
+# ============================================================
+# SERIALIZE BUG DATA
+# ============================================================
 
 def serialize_bug(conn, row):
+
     attachments = conn.execute(
         """
         SELECT original_name, file_type, file_size, sha256
@@ -65,10 +94,31 @@ def serialize_bug(conn, row):
         (row["bug_id"],)
     ).fetchone()
 
+    # Default values
     triage_data = None
     triage_status = "pending"
     triage_error = None
 
+    agent_context = None
+
+    log_analysis_data = None
+    log_analysis_status = "pending"
+    log_analysis_error = None
+
+    root_cause_data = None
+    root_cause_status = "pending"
+    root_cause_error = None
+
+    duplicate_detection_data = None
+    duplicate_detection_status = "pending"
+    duplicate_detection_error = None
+
+    orchestration_status = "pending"
+    remediation_data = None
+    remediation_status = "pending"
+    remediation_error = None
+
+    # Triage results
     if triage_row:
         triage_status = triage_row["status"]
         triage_error = triage_row["error"]
@@ -76,24 +126,62 @@ def serialize_bug(conn, row):
         if triage_row["result_json"]:
             triage_data = json.loads(triage_row["result_json"])
 
-    agent_context = None
-    log_analysis_data = None
-    log_analysis_status = "pending"
-    log_analysis_error = None
-    orchestration_status = "pending"
-
+    # Agent context
     if context_row:
+
         agent_context = json.loads(context_row["context_json"])
+
         log_analysis_data = agent_context.get("log_analysis")
+
         log_analysis_status = agent_context.get(
-            "log_analysis_status", "pending"
+            "log_analysis_status",
+            "pending"
         )
-        log_analysis_error = agent_context.get("log_analysis_error")
+
+        log_analysis_error = agent_context.get(
+            "log_analysis_error"
+        )
+
+        root_cause_data = agent_context.get("root_cause")
+
+        root_cause_status = agent_context.get(
+            "root_cause_status",
+            "pending"
+        )
+
+        root_cause_error = agent_context.get(
+            "root_cause_error"
+        )
+        duplicate_detection_data = agent_context.get("duplicate_detection")
+
+        duplicate_detection_status = agent_context.get(
+            "duplicate_detection_status",
+            "pending"
+)
+
+        duplicate_detection_error = agent_context.get(
+            "duplicate_detection_error"
+)
+        remediation_data = agent_context.get("remediation")
+
+        remediation_data = agent_context.get("remediation")
+
+        remediation_status = agent_context.get(
+            "remediation_status",
+            "pending"
+        )
+
+        remediation_error = agent_context.get(
+            "remediation_error"
+        )
         orchestration_status = context_row["status"]
 
     return {
         **dict(row),
-        "attachments": [dict(a) for a in attachments],
+
+        "attachments": [
+            dict(a) for a in attachments
+        ],
 
         "triage": triage_data,
         "triage_status": triage_status,
@@ -103,13 +191,34 @@ def serialize_bug(conn, row):
         "log_analysis_status": log_analysis_status,
         "log_analysis_error": log_analysis_error,
 
+        "root_cause": root_cause_data,
+        "root_cause_status": root_cause_status,
+        "root_cause_error": root_cause_error,
+
+        "duplicate_detection": duplicate_detection_data,
+        "duplicate_detection_status": duplicate_detection_status,
+        "duplicate_detection_error": duplicate_detection_error,
+
+        "remediation": remediation_data,
+        "remediation_status": remediation_status,
+        "remediation_error": remediation_error,
+
         "agent_context": agent_context,
         "orchestration_status": orchestration_status
     }
 
 
-@router.post("/bugs", response_model=BugSubmissionResponse, status_code=201)
+# ============================================================
+# CREATE BUG REPORT
+# ============================================================
+
+@router.post(
+    "/bugs",
+    response_model=BugSubmissionResponse,
+    status_code=201
+)
 async def create_bug(
+
     title: str = Form(...),
     project_name: str = Form(""),
     programming_language: str = Form(""),
@@ -118,24 +227,43 @@ async def create_bug(
     stack_trace: str = Form(""),
     error_logs: str = Form(""),
     files: List[UploadFile] = File(default=[]),
+
 ):
-    # 1. Validate text fields
+
+    # --------------------------------------------------------
+    # 1. VALIDATE TEXT FIELDS
+    # --------------------------------------------------------
+
     title = title.strip()
     description = description.strip()
     project_name = project_name.strip()
     programming_language = programming_language.strip()
 
     if not title:
-        raise HTTPException(422, detail="Bug title is required.")
+        raise HTTPException(
+            422,
+            detail="Bug title is required."
+        )
 
     if len(title) > 180:
-        raise HTTPException(422, detail="Bug title must be 180 characters or fewer.")
+        raise HTTPException(
+            422,
+            detail="Bug title must be 180 characters or fewer."
+        )
 
     if not description:
-        raise HTTPException(422, detail="Bug description is required.")
+        raise HTTPException(
+            422,
+            detail="Bug description is required."
+        )
 
     if len(description) > 20000:
-        raise HTTPException(422, detail="Bug description must be 20,000 characters or fewer.")
+        raise HTTPException(
+            422,
+            detail="Bug description must be 20,000 characters or fewer."
+        )
+
+    severity = severity.strip()
 
     if severity not in SEVERITIES:
         raise HTTPException(
@@ -149,7 +277,10 @@ async def create_bug(
             detail="Stack trace and error logs must each be 100,000 characters or fewer."
         )
 
-    # 2. Validate uploaded files
+    # --------------------------------------------------------
+    # 2. VALIDATE UPLOADED FILES
+    # --------------------------------------------------------
+
     files = files or []
 
     if len(files) > MAX_FILES:
@@ -162,6 +293,7 @@ async def create_bug(
     total_bytes = 0
 
     for upload in files:
+
         if not upload.filename:
             continue
 
@@ -174,8 +306,10 @@ async def create_bug(
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(
                 400,
-                detail=f"Unsupported file type: {ext or 'no extension'}. "
-                       "Allowed: TXT, LOG, JSON, CSV, PDF."
+                detail=(
+                    f"Unsupported file type: {ext or 'no extension'}. "
+                    "Allowed: TXT, LOG, JSON, CSV, PDF."
+                )
             )
 
         content = await upload.read(MAX_FILE_SIZE + 1)
@@ -197,6 +331,7 @@ async def create_bug(
         validate_file_content(original_name, content)
 
         digest = hashlib.sha256(content).hexdigest()
+
         stored_name = f"{uuid.uuid4().hex}{ext}"
 
         prepared.append((
@@ -208,23 +343,38 @@ async def create_bug(
             content
         ))
 
-    # 3. Generate bug ID and timestamp
+    # --------------------------------------------------------
+    # 3. GENERATE BUG ID AND TIMESTAMP
+    # --------------------------------------------------------
+
     bug_id = f"BUG-{uuid.uuid4().hex[:8].upper()}"
+
     created_at = datetime.now(timezone.utc).isoformat()
 
     saved_paths = []
 
     try:
-        # 4. Save uploaded files
+
+        # ----------------------------------------------------
+        # 4. SAVE UPLOADED FILES
+        # ----------------------------------------------------
+
         for item in prepared:
+
             path = UPLOAD_DIR / item[1]
+
             path.write_bytes(item[5])
+
             saved_paths.append(path)
 
-        # 5. Store bug report and attachment details
+        # ----------------------------------------------------
+        # 5. STORE BUG REPORT AND ATTACHMENT DETAILS
+        # ----------------------------------------------------
+
         with get_connection() as conn:
 
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO bug_reports
                 (
                     bug_id,
@@ -239,21 +389,25 @@ async def create_bug(
                     created_at
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                bug_id,
-                title,
-                project_name,
-                programming_language,
-                severity,
-                description,
-                stack_trace,
-                error_logs,
-                "Submitted",
-                created_at
-            ))
+                """,
+                (
+                    bug_id,
+                    title,
+                    project_name,
+                    programming_language,
+                    severity,
+                    description,
+                    stack_trace,
+                    error_logs,
+                    "Submitted",
+                    created_at
+                )
+            )
 
             for item in prepared:
-                conn.execute("""
+
+                conn.execute(
+                    """
                     INSERT INTO attachments
                     (
                         bug_id,
@@ -264,23 +418,32 @@ async def create_bug(
                         sha256
                     )
                     VALUES (?, ?, ?, ?, ?, ?)
-                """, (
-                    bug_id,
-                    item[0],
-                    item[1],
-                    item[2],
-                    item[3],
-                    item[4]
-                ))
+                    """,
+                    (
+                        bug_id,
+                        item[0],
+                        item[1],
+                        item[2],
+                        item[3],
+                        item[4]
+                    )
+                )
 
             row = conn.execute(
-                "SELECT * FROM bug_reports WHERE bug_id = ?",
+                """
+                SELECT *
+                FROM bug_reports
+                WHERE bug_id = ?
+                """,
                 (bug_id,)
             ).fetchone()
 
             bug_data = serialize_bug(conn, row)
 
-        # 6. Prepare query for historical bug retrieval
+        # ----------------------------------------------------
+        # 6. PREPARE HISTORICAL RETRIEVAL QUERY
+        # ----------------------------------------------------
+
         query = "\n".join([
             title,
             project_name,
@@ -290,46 +453,69 @@ async def create_bug(
             error_logs
         ])
 
-        # 7. Find similar historical bugs using FAISS
+        # ----------------------------------------------------
+        # 7. RETRIEVE SIMILAR HISTORICAL BUGS
+        # ----------------------------------------------------
+
         try:
+
             similar_bugs = find_similar_bugs(
                 query,
-                top_k=5
-            )
+                top_k=5,
+                context={
+                    "project_name": project_name,
+                    "programming_language": programming_language,
+                    "title": title,
+                    "description": description
+    }
+)
 
             retrieval_status = "completed"
 
         except Exception as retrieval_error:
+
             print(
                 "Historical bug retrieval error:",
                 retrieval_error
             )
 
             similar_bugs = []
+
             retrieval_status = "unavailable"
 
-                # 8. Add historical retrieval results
+        # Add retrieval results to response
         bug_data["similar_bugs"] = similar_bugs
+
         bug_data["retrieval_status"] = retrieval_status
 
-        # 9. Execute Triage Agent
-        
-        # 9. Execute both agents through orchestration
+        # ----------------------------------------------------
+        # 8. INITIALIZE AGENT OUTPUTS
+        # ----------------------------------------------------
 
         triage_data = None
         log_analysis_data = None
+        root_cause_data = None
+        duplicate_detection_data = None
+        remediation_data = None
 
         triage_status = "pending"
         log_analysis_status = "pending"
+        root_cause_status = "pending"
+        duplicate_detection_status = "pending"
+        remediation_status = "pending"
 
         triage_error = None
         log_analysis_error = None
+        root_cause_error = None
+        duplicate_detection_error = None
+        remediation_error = None
 
-        # -------------------------------------
-        # A. TRIAGE AGENT
-        # -------------------------------------
+        # ----------------------------------------------------
+        # A. TRIAGE AGENT (M2.1)
+        # ----------------------------------------------------
 
         try:
+
             triage_result = triage_bug({
                 "title": title,
                 "description": description,
@@ -346,11 +532,19 @@ async def create_bug(
 
             triage_status = "completed"
 
+            # Persist triage result
             with get_connection() as conn:
+
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO triage_results
-                    (bug_id, result_json, status, error, analyzed_at)
+                    (
+                        bug_id,
+                        result_json,
+                        status,
+                        error,
+                        analyzed_at
+                    )
                     VALUES (?, ?, ?, ?, ?)
                     """,
                     (
@@ -363,15 +557,19 @@ async def create_bug(
                 )
 
         except Exception as exc:
+
             triage_status = "failed"
+
             triage_error = str(exc)[:1000]
+
             print("Triage Agent error:", exc)
 
-        # -------------------------------------
-        # B. LOG ANALYSIS AGENT
-        # -------------------------------------
+        # ----------------------------------------------------
+        # B. LOG ANALYSIS AGENT (M2.2)
+        # ----------------------------------------------------
 
         try:
+
             log_result = analyze_logs({
                 "title": title,
                 "description": description,
@@ -388,15 +586,88 @@ async def create_bug(
             log_analysis_status = "completed"
 
         except Exception as exc:
+
             log_analysis_status = "failed"
+
             log_analysis_error = str(exc)[:1000]
+
             print("Log Analysis Agent error:", exc)
 
-        # -------------------------------------
-        # C. COMBINE AGENT OUTPUTS
-        # -------------------------------------
+        # ----------------------------------------------------
+        # C. ROOT CAUSE AGENT (M3.1)
+        # ----------------------------------------------------
+
+        try:
+
+            root_cause_data = await analyze_root_cause(
+                bug_report=bug_data,
+                triage=triage_data or {},
+                log_analysis=log_analysis_data or {},
+                similar_bugs=similar_bugs or []
+            )
+
+            root_cause_status = "completed"
+
+        except Exception as exc:
+
+            root_cause_status = "failed"
+
+            root_cause_error = str(exc)[:1000]
+
+            print("Root Cause Agent error:", exc)
+            # ----------------------------------------------------
+        # D. DUPLICATE DETECTION AGENT (M3.2)
+        # ----------------------------------------------------
+
+        try:
+
+            duplicate_detection_data = detect_duplicates(
+                bug_report=bug_data,
+                bug_id=bug_id,
+                top_k=5
+          )  
+
+            duplicate_detection_status = "completed"
+
+        except Exception as exc:
+
+            duplicate_detection_status = "failed"
+
+            duplicate_detection_error = str(exc)[:1000]
+
+            print("Duplicate Detection Agent error:", exc)
+                # ----------------------------------------------------
+        # E. REMEDIATION AGENT (M3.3)
+        # ----------------------------------------------------
+
+        try:
+
+            remediation_data = await generate_remediation(
+                bug_report=bug_data,
+                triage=triage_data or {},
+                log_analysis=log_analysis_data or {},
+                root_cause=root_cause_data or {},
+                duplicate_detection=duplicate_detection_data or {},
+                similar_bugs=similar_bugs or []
+            )
+
+            remediation_status = "completed"
+
+        except Exception as exc:
+
+            remediation_status = "failed"
+
+            remediation_error = str(exc)[:1000]
+
+            print("Remediation Agent error:", exc)
+
+
+        # ----------------------------------------------------
+        # D. COMBINE AGENT OUTPUTS
+        # ----------------------------------------------------
 
         agent_context = {
+
             "bug_id": bug_id,
 
             "triage": triage_data,
@@ -405,35 +676,61 @@ async def create_bug(
 
             "log_analysis": log_analysis_data,
             "log_analysis_status": log_analysis_status,
-            "log_analysis_error": log_analysis_error
+            "log_analysis_error": log_analysis_error,
+            
+
+            "root_cause": root_cause_data,
+            "root_cause_status": root_cause_status,
+            "root_cause_error": root_cause_error,
+
+            "duplicate_detection": duplicate_detection_data,
+            "duplicate_detection_status": duplicate_detection_status,
+            "duplicate_detection_error": duplicate_detection_error,
+
+            "remediation": remediation_data,
+            "remediation_status": remediation_status,
+            "remediation_error": remediation_error
+
         }
 
         # Determine overall orchestration status
-        if (
-            triage_status == "completed"
-            and log_analysis_status == "completed"
-        ):
+        statuses = [
+            triage_status,
+            log_analysis_status,
+            root_cause_status,
+            duplicate_detection_status,
+            remediation_status
+
+        ]
+
+        if all(status == "completed" for status in statuses):
+
             orchestration_status = "completed"
 
-        elif (
-            triage_status == "failed"
-            and log_analysis_status == "failed"
-        ):
+        elif all(status == "failed" for status in statuses):
+
             orchestration_status = "failed"
 
         else:
+
             orchestration_status = "partial"
 
-        # -------------------------------------
-        # D. PERSIST COMMON AGENT CONTEXT
-        # -------------------------------------
+        # ----------------------------------------------------
+        # E. PERSIST COMMON AGENT CONTEXT
+        # ----------------------------------------------------
 
         context_error = (
-            triage_error or log_analysis_error
-        )
+            triage_error
+            or log_analysis_error
+            or root_cause_error
+            or duplicate_detection_error
+            or remediation_error
+    )
 
         try:
+
             with get_connection() as conn:
+
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO agent_contexts
@@ -456,13 +753,14 @@ async def create_bug(
                 )
 
         except Exception as exc:
+
             print("Agent context persistence error:", exc)
 
             orchestration_status = "partial"
 
-        # -------------------------------------
-        # E. ADD RESULTS TO API RESPONSE
-        # -------------------------------------
+        # ----------------------------------------------------
+        # F. ADD RESULTS TO API RESPONSE
+        # ----------------------------------------------------
 
         bug_data["triage"] = triage_data
         bug_data["triage_status"] = triage_status
@@ -472,33 +770,88 @@ async def create_bug(
         bug_data["log_analysis_status"] = log_analysis_status
         bug_data["log_analysis_error"] = log_analysis_error
 
+        bug_data["root_cause"] = root_cause_data
+        bug_data["root_cause_status"] = root_cause_status
+        bug_data["root_cause_error"] = root_cause_error
+
+        bug_data["duplicate_detection"] = duplicate_detection_data
+        bug_data["duplicate_detection_status"] = duplicate_detection_status
+        bug_data["duplicate_detection_error"] = duplicate_detection_error
+        
+        bug_data["remediation"] = remediation_data
+        bug_data["remediation_status"] = remediation_status
+        bug_data["remediation_error"] = remediation_error
         bug_data["agent_context"] = agent_context
+
         bug_data["orchestration_status"] = orchestration_status
 
         return bug_data
 
-
     except Exception:
-        # 9. Remove saved files if submission fails
+
+        # Remove saved files if submission fails
         for path in saved_paths:
             path.unlink(missing_ok=True)
 
         raise
 
 
-@router.get("/bugs", response_model=List[BugReportOut])
-def list_bugs(limit: int = 50):
-    limit = max(1, min(limit, 100))
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM bug_reports ORDER BY created_at DESC LIMIT ?", (limit,)
-        ).fetchall()
-        return [serialize_bug(conn, row) for row in rows]
+# ============================================================
+# GET ALL BUG REPORTS
+# ============================================================
 
-@router.get("/bugs/{bug_id}", response_model=BugReportOut)
-def get_bug(bug_id: str):
+@router.get(
+    "/bugs",
+    response_model=List[BugReportOut]
+)
+def list_bugs(limit: int = 50):
+
+    limit = max(1, min(limit, 100))
+
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM bug_reports WHERE bug_id=?", (bug_id,)).fetchone()
+
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM bug_reports
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (limit,)
+        ).fetchall()
+
+        return [
+            serialize_bug(conn, row)
+            for row in rows
+        ]
+
+
+# ============================================================
+# GET SINGLE BUG REPORT
+# ============================================================
+
+@router.get(
+    "/bugs/{bug_id}",
+    response_model=BugReportOut
+)
+def get_bug(bug_id: str):
+
+    with get_connection() as conn:
+
+        row = conn.execute(
+            """
+            SELECT *
+            FROM bug_reports
+            WHERE bug_id=?
+            """,
+            (bug_id,)
+        ).fetchone()
+
         if not row:
-            raise HTTPException(404, detail="Bug report not found.")
+
+            raise HTTPException(
+                404,
+                detail="Bug report not found."
+            )
+
         return serialize_bug(conn, row)

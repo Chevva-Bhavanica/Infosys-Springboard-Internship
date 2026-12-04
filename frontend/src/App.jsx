@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DiagnosisReport from "./DiagnosisReport";
 import { fetchBugs, submitBug } from "./api";
 
 const initial = {
@@ -303,7 +304,7 @@ export default function App() {
       <button className="close" onClick={() => setSuccess(null)}>×</button>
     </div>
 
-    <DiagnosisResults result={success} />
+    <DiagnosisReport result={success} />
   </>
 )}
         

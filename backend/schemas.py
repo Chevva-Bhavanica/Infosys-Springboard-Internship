@@ -1,7 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List
-from typing import List, Optional, Dict, Any
-
+from typing import List, Optional, Dict, Any, Literal
 class AttachmentOut(BaseModel):
     original_name: str
     file_type: str
@@ -38,6 +36,117 @@ class LogAnalysisResultOut(BaseModel):
 
     agent_version: str = "log-analysis-rules-v1"
 
+class RootCauseEvidenceOut(BaseModel):
+    historical_bug_id: str
+    summary: str = ""
+    matched_chunk_type: str = ""
+    similarity_score: float = 0.0
+    evidence_excerpt: str = ""
+
+
+class RootCauseHypothesisOut(BaseModel):
+    hypothesis: str
+    category: str = "Unknown"
+    confidence: float = Field(ge=0.0, le=1.0)
+    reasoning: str
+    supporting_current_evidence: List[str] = Field(default_factory=list)
+    supporting_historical_evidence: List[str] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
+
+
+class RootCauseResultOut(BaseModel):
+    analysis_summary: str
+    hypotheses: List[RootCauseHypothesisOut] = Field(default_factory=list)
+    retrieved_evidence: List[RootCauseEvidenceOut] = Field(default_factory=list)
+    missing_information: List[str] = Field(default_factory=list)
+    agent_version: str = "root-cause-llm-v1"
+class DuplicateMatchOut(BaseModel):
+    matching_bug_id: str
+
+    match_type: Literal["historical", "submitted"]
+
+    summary: str = ""
+    project: str = ""
+    component: str = ""
+
+    exception_type: Optional[str] = None
+    error_message: Optional[str] = None
+
+    similarity_score: float = Field(ge=0.0, le=1.0)
+
+    match_classification: Literal[
+        "likely_duplicate",
+        "related_issue"
+    ]
+
+    root_cause: Optional[str] = None
+    resolution_summary: Optional[str] = None
+
+    match_explanation: str = ""
+
+
+class DuplicateDetectionResultOut(BaseModel):
+    duplicate_status: Literal[
+        "likely_duplicate",
+        "related_issue",
+        "new_unmatched"
+    ] = "new_unmatched"
+
+    is_duplicate: bool = False
+
+    matching_bug_ids: List[str] = Field(
+        default_factory=list
+    )
+
+    matches: List[DuplicateMatchOut] = Field(
+        default_factory=list
+    )
+
+    analysis_summary: str = ""
+
+    agent_version: str = "duplicate-detection-v1"
+class RemediationEvidenceOut(BaseModel):
+    historical_bug_id: Optional[str] = None
+    issue_url: Optional[str] = None
+    summary: str = ""
+    evidence_excerpt: str = ""
+    resolution_excerpt: str = ""
+
+
+class RemediationRecommendationOut(BaseModel):
+    recommendation_id: str
+    title: str
+    approach: str
+    affected_component: Optional[str] = None
+    affected_module: Optional[str] = None
+    implementation_steps: List[str] = Field(default_factory=list)
+
+    evidence_type: Literal[
+        "historical_evidence",
+        "best_practice",
+        "agent_reasoning"
+    ]
+
+    historical_references: List[RemediationEvidenceOut] = Field(
+        default_factory=list
+    )
+
+    validation_steps: List[str] = Field(default_factory=list)
+    confidence: float = Field(ge=0.0, le=1.0)
+    limitations: List[str] = Field(default_factory=list)
+
+
+class RemediationResultOut(BaseModel):
+    analysis_summary: str
+    recommendations: List[RemediationRecommendationOut] = Field(
+        default_factory=list
+    )
+    retrieved_evidence: List[RemediationEvidenceOut] = Field(
+        default_factory=list
+    )
+    missing_information: List[str] = Field(default_factory=list)
+    agent_version: str = "remediation-llm-v1"
+
 
 class BugReportOut(BaseModel):
     bug_id: str
@@ -58,12 +167,27 @@ class BugReportOut(BaseModel):
     log_analysis: Optional[LogAnalysisResultOut] = None
     log_analysis_status: str = "pending"
     log_analysis_error: Optional[str] = None
+    root_cause: Optional[RootCauseResultOut] = None
+    root_cause_status: str = "pending"
+    root_cause_error: Optional[str] = None
+    duplicate_detection: Optional[DuplicateDetectionResultOut] = None
+    duplicate_detection_status: str = "pending"
+    duplicate_detection_error: Optional[str] = None
+    remediation: Optional[RemediationResultOut] = None
+    remediation_status: str = "pending"
+    remediation_error: Optional[str] = None
 
     agent_context: Optional[Dict[str, Any]] = None
     orchestration_status: str = "pending"
 
 
+# -----------------------------------------
+# DUPLICATE DETECTION OUTPUT SCHEMAS
+# -----------------------------------------
+
+
 class SimilarBugOut(BaseModel):
+    matched_chunk_text: str = ""
     historical_bug_id: str
     summary: str
     description: str

@@ -53,7 +53,7 @@ def detect_exception(text: str) -> Optional[str]:
     match = EXCEPTION_PATTERN.search(text or "")
 
     if match:
-        return match.group(1).split(".")[-1]
+        return match.group(1)
 
     return None
 
@@ -77,7 +77,7 @@ def extract_error_message(text: str) -> Optional[str]:
 
     patterns = [
         # Java, Python, .NET and JavaScript exception messages
-        r"^\s*(?:[\w.$]+\.)*[\w$]*(?:Exception|Error|Fault)\s*:\s*(.+?)\s*$",
+        r"^\s*(?:[\w.$]+\.)*[\w$]*(?:Exception|Error|Fault)\s*:\s*(.*?)(?=\s+at\s+[\w.$<>]+\([^()\n]+:\d+\)|\s*$)",
 
         # Unhandled exception messages
         r"^\s*Unhandled exception\s*:\s*(.+?)\s*$",
@@ -139,54 +139,57 @@ def extract_error_message(text: str) -> Optional[str]:
 
 def parse_stack_frames(text: str) -> List[dict]:
     frames = []
+    seen_frames = set()
 
     patterns = [
-
-        # Python:
-        # File "app.py", line 25, in login
+        # Python
         (
             r'File "([^"]+)", line (\d+), in ([^\n]+)',
             "python"
         ),
 
-        # Java:
-        # at com.example.Login.authenticate(Login.java:42)
+        # Java
+                # Java - supports both standard and abbreviated stack frames
         (
-            r'at ([\w.$<>]+)\(([^():]+):(\d+)\)',
+            r'^\s*(?:at\s+)?([\w.$<>]+)\(([^():]+):(\d+)\)\s*$',
             "java"
         ),
 
-        # JavaScript / Node.js:
-        # at Object.login (C:\project\app.js:10:5)
+        # JavaScript / Node.js named frame
         (
             r'^\s*at\s+(.*?)\s+\((.+?):(\d+):(\d+)\)\s*$',
             "javascript_named"
         ),
 
-        # JavaScript / Node.js:
-        # at C:\project\app.js:10:5
+        # JavaScript / Node.js anonymous frame
         (
             r'^\s*at\s+(.+?):(\d+):(\d+)\s*$',
             "javascript_anonymous"
         ),
 
-        # .NET:
-        # at Namespace.Class.Method() in C:\app\File.cs:line 20
+        # .NET
         (
             r'at ([\w.<>]+)\(.*?\) in (.+?):line (\d+)',
             "dotnet"
         ),
 
-        # Go:
-        # /project/main.go:23
-        # main.go:23 +0x45
+        # Go
         (
             r'^\s*(.+?\.go):(\d+)(?:\s|$)',
             "go"
         ),
     ]
 
-    for line in text.splitlines():
+
+    # Normalize Java stack frames when multiple frames
+    # are submitted on a single line.
+    normalized_text = re.sub(
+        r'\s+(?=at\s+[\w.$<>]+\([^()\n]+:\d+\))',
+        '\n',
+        text
+    )
+
+    for line in normalized_text.splitlines():
         line = line.strip()
 
         for pattern, language in patterns:
@@ -195,16 +198,18 @@ def parse_stack_frames(text: str) -> List[dict]:
             if not match:
                 continue
 
+            # Keep the existing frame extraction logic here.
+
             groups = match.groups()
 
             if language == "python":
-                frames.append({
+                frame = {
                     "file": groups[0],
                     "line": int(groups[1]),
                     "method": groups[2].strip(),
                     "class": None,
                     "language": language
-                })
+                }
 
             elif language == "java":
                 method = groups[0]
@@ -215,34 +220,34 @@ def parse_stack_frames(text: str) -> List[dict]:
                     if "." in method else None
                 )
 
-                frames.append({
+                frame = {
                     "file": file,
                     "line": int(groups[2]),
                     "method": method,
                     "class": class_name,
                     "language": language
-                })
+                }
 
             elif language == "javascript_named":
-                frames.append({
+                frame = {
                     "file": groups[1],
                     "line": int(groups[2]),
                     "method": groups[0].strip() or None,
                     "class": None,
                     "language": "javascript"
-                })
+                }
 
             elif language == "javascript_anonymous":
-                frames.append({
+                frame = {
                     "file": groups[0],
                     "line": int(groups[1]),
                     "method": None,
                     "class": None,
                     "language": "javascript"
-                })
+                }
 
             elif language == "dotnet":
-                frames.append({
+                frame = {
                     "file": groups[1],
                     "line": int(groups[2]),
                     "method": groups[0],
@@ -251,20 +256,33 @@ def parse_stack_frames(text: str) -> List[dict]:
                         if "." in groups[0] else None
                     ),
                     "language": language
-                })
+                }
 
             elif language == "go":
-                frames.append({
+                frame = {
                     "file": groups[0],
                     "line": int(groups[1]),
                     "method": None,
                     "class": None,
                     "language": language
-                })
+                }
+
+            # Remove repeated frames while preserving order.
+            frame_key = (
+                frame["file"],
+                frame["line"],
+                frame["method"],
+                frame["language"]
+            )
+
+            if frame_key not in seen_frames:
+                seen_frames.add(frame_key)
+                frames.append(frame)
 
             break
 
     return frames
+
 
 
 # -----------------------------------------
@@ -347,6 +365,37 @@ def analyze_logs(bug: Any) -> LogAnalysisOutput:
         )
     else:
         missing.append("Error message")
+        # -------------------------------------
+    # DIAGNOSTIC COMPLETENESS CHECKS
+    # -------------------------------------
+
+    # Request source code when a failure location is identified.
+    if failure_file and line_number:
+        missing.append(
+            f"Source code around {failure_file}, line {line_number}"
+        )
+
+    # NullPointerException-specific diagnostics.
+    if exception_type == "NullPointerException":
+
+        if not error_message or "null" not in error_message.lower():
+            missing.append(
+                "Identity of the null reference"
+            )
+
+        missing.append(
+            "Runtime values of objects involved in the failure"
+        )
+
+        missing.append(
+            "Result of the relevant object or database lookup"
+        )
+
+    # Request reproduction details when unavailable.
+    if not data.description or len(data.description.strip()) < 30:
+        missing.append(
+            "Detailed steps to reproduce the failure"
+        )
 
     probable_code_path = [
         frame["file"]
