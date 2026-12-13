@@ -7,10 +7,8 @@ import html
 from pathlib import Path
 
 # File locations
-BASE_DIR = Path(__file__).resolve().parent
-
-CSV_FILE = BASE_DIR / "data" / "raw" / "eclipse" / "sample_data.csv"
-DB_FILE = BASE_DIR / "data" / "processed" / "historical_bugs.db"
+CSV_FILE = Path("data/raw/eclipse/sample_data.csv")
+DB_FILE = Path("data/processed/historical_bugs.db")
 
 csv.field_size_limit(2**31 - 1)
 
