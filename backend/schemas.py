@@ -37,11 +37,22 @@ class LogAnalysisResultOut(BaseModel):
     agent_version: str = "log-analysis-rules-v1"
 
 class RootCauseEvidenceOut(BaseModel):
-    historical_bug_id: str
+    historical_bug_id: Optional[str] = None
     summary: str = ""
     matched_chunk_type: str = ""
     similarity_score: float = 0.0
     evidence_excerpt: str = ""
+
+    source_type: Literal[
+        "historical",
+        "verified_resolution"
+    ] = "historical"
+
+    resolution_id: Optional[str] = None
+    bug_id: Optional[str] = None
+    root_cause: Optional[str] = None
+    confirmed_fix: Optional[str] = None
+    validation_notes: Optional[str] = None
 
 
 class RootCauseHypothesisOut(BaseModel):
@@ -60,10 +71,16 @@ class RootCauseResultOut(BaseModel):
     retrieved_evidence: List[RootCauseEvidenceOut] = Field(default_factory=list)
     missing_information: List[str] = Field(default_factory=list)
     agent_version: str = "root-cause-llm-v1"
+
+
 class DuplicateMatchOut(BaseModel):
     matching_bug_id: str
 
-    match_type: Literal["historical", "submitted"]
+    match_type: Literal[
+        "historical",
+        "submitted",
+        "verified_resolution"
+    ]
 
     summary: str = ""
     project: str = ""
@@ -82,6 +99,10 @@ class DuplicateMatchOut(BaseModel):
     root_cause: Optional[str] = None
     resolution_summary: Optional[str] = None
 
+    resolution_id: Optional[str] = None
+    confirmed_fix: Optional[str] = None
+    validation_notes: Optional[str] = None
+
     match_explanation: str = ""
 
 
@@ -94,23 +115,30 @@ class DuplicateDetectionResultOut(BaseModel):
 
     is_duplicate: bool = False
 
-    matching_bug_ids: List[str] = Field(
-        default_factory=list
-    )
-
-    matches: List[DuplicateMatchOut] = Field(
-        default_factory=list
-    )
+    matching_bug_ids: List[str] = Field(default_factory=list)
+    matches: List[DuplicateMatchOut] = Field(default_factory=list)
 
     analysis_summary: str = ""
-
     agent_version: str = "duplicate-detection-v1"
+
+
 class RemediationEvidenceOut(BaseModel):
     historical_bug_id: Optional[str] = None
     issue_url: Optional[str] = None
     summary: str = ""
     evidence_excerpt: str = ""
     resolution_excerpt: str = ""
+
+    source_type: Literal[
+        "historical",
+        "verified_resolution"
+    ] = "historical"
+
+    resolution_id: Optional[str] = None
+    bug_id: Optional[str] = None
+    confirmed_fix: Optional[str] = None
+    validation_notes: Optional[str] = None
+    developer_name: Optional[str] = None
 
 
 class RemediationRecommendationOut(BaseModel):
@@ -123,11 +151,16 @@ class RemediationRecommendationOut(BaseModel):
 
     evidence_type: Literal[
         "historical_evidence",
+        "verified_resolution",
         "best_practice",
         "agent_reasoning"
     ]
 
     historical_references: List[RemediationEvidenceOut] = Field(
+        default_factory=list
+    )
+
+    verified_resolution_references: List[RemediationEvidenceOut] = Field(
         default_factory=list
     )
 
@@ -138,52 +171,21 @@ class RemediationRecommendationOut(BaseModel):
 
 class RemediationResultOut(BaseModel):
     analysis_summary: str
+
     recommendations: List[RemediationRecommendationOut] = Field(
         default_factory=list
     )
+
     retrieved_evidence: List[RemediationEvidenceOut] = Field(
         default_factory=list
     )
+
+    retrieved_verified_resolutions: List[RemediationEvidenceOut] = Field(
+        default_factory=list
+    )
+
     missing_information: List[str] = Field(default_factory=list)
     agent_version: str = "remediation-llm-v1"
-
-
-class BugReportOut(BaseModel):
-    bug_id: str
-    title: str
-    project_name: str
-    programming_language: str
-    severity: str
-    description: str
-    stack_trace: str
-    error_logs: str
-    status: str
-    created_at: str
-    attachments: List[AttachmentOut] = Field(default_factory=list)
-    triage: Optional[TriageResultOut] = None
-    triage_status: str = "pending"
-    triage_error: Optional[str] = None
-
-    log_analysis: Optional[LogAnalysisResultOut] = None
-    log_analysis_status: str = "pending"
-    log_analysis_error: Optional[str] = None
-    root_cause: Optional[RootCauseResultOut] = None
-    root_cause_status: str = "pending"
-    root_cause_error: Optional[str] = None
-    duplicate_detection: Optional[DuplicateDetectionResultOut] = None
-    duplicate_detection_status: str = "pending"
-    duplicate_detection_error: Optional[str] = None
-    remediation: Optional[RemediationResultOut] = None
-    remediation_status: str = "pending"
-    remediation_error: Optional[str] = None
-
-    agent_context: Optional[Dict[str, Any]] = None
-    orchestration_status: str = "pending"
-
-
-# -----------------------------------------
-# DUPLICATE DETECTION OUTPUT SCHEMAS
-# -----------------------------------------
 
 
 class SimilarBugOut(BaseModel):
@@ -199,8 +201,124 @@ class SimilarBugOut(BaseModel):
     matched_chunk_type: str
     similarity_score: float
 
+class BugReportOut(BaseModel):
+    bug_id: str
+    title: str
+    project_name: str
+    programming_language: str
+    severity: str
+    description: str
+    stack_trace: str
+    error_logs: str
+    status: str
+    created_at: str
+
+    attachments: List[AttachmentOut] = Field(default_factory=list)
+
+    triage: Optional[TriageResultOut] = None
+    triage_status: str = "pending"
+    triage_error: Optional[str] = None
+
+    log_analysis: Optional[LogAnalysisResultOut] = None
+    log_analysis_status: str = "pending"
+    log_analysis_error: Optional[str] = None
+
+    root_cause: Optional[RootCauseResultOut] = None
+    root_cause_status: str = "pending"
+    root_cause_error: Optional[str] = None
+
+    duplicate_detection: Optional[DuplicateDetectionResultOut] = None
+    duplicate_detection_status: str = "pending"
+    duplicate_detection_error: Optional[str] = None
+
+    remediation: Optional[RemediationResultOut] = None
+    remediation_status: str = "pending"
+    remediation_error: Optional[str] = None
+
+    agent_context: Optional[Dict[str, Any]] = None
+    orchestration_status: str = "pending"
+    # M4.2 - Knowledge Base Retrieval
+    similar_bugs: List[SimilarBugOut] = Field(default_factory=list)
+    retrieval_status: str = "pending"
+
+    verified_retrieval_status: str = "pending"
+    retrieved_verified_resolutions: List[Dict[str, Any]] = Field(
+        default_factory=list
+    )
+
 
 class BugSubmissionResponse(BugReportOut):
+    pass
+    # M4.2 - Knowledge Base Retrieval
     similar_bugs: List[SimilarBugOut] = Field(default_factory=list)
-    retrieval_status: str = "completed"
+    retrieval_status: str = "pending"
+
+    verified_retrieval_status: str = "pending"
+    retrieved_verified_resolutions: List[Dict[str, Any]] = Field(
+        default_factory=list
+    )
+
+
+class BugSubmissionResponse(BugReportOut):
+    pass
+
+
+
+# -----------------------------------------
+# DUPLICATE DETECTION OUTPUT SCHEMAS
+# -----------------------------------------
+
+
+
+
+
+
+# ============================================================
+# M4.2 - VERIFIED RESOLUTION SCHEMAS
+# ============================================================
+
+class ResolutionCreate(BaseModel):
+    bug_id: str
+    root_cause: str
+    resolution: str
+    confirmed_fix: str
+    validation_notes: str
+    developer_name: str
+    developer_confirmed: bool
+
+
+class ResolutionOut(BaseModel):
+    resolution_id: str
+    bug_id: str
+    root_cause: str
+    resolution: str
+    confirmed_fix: str
+    validation_notes: str
+    developer_name: str
+    developer_confirmed: bool
+
+    approval_status: Literal[
+        "pending", "approved", "rejected"
+    ]
+
+    created_at: str
+    approved_at: Optional[str] = None
+    approved_by: Optional[str] = None
+
+    rejected_by: Optional[str] = None
+    rejection_reason: Optional[str] = None
+    rejected_at: Optional[str] = None
+
+    index_status: Literal[
+        "pending", "indexed", "failed"
+    ]
+
+class ResolutionApproval(BaseModel):
+    approved_by: str
+
+
+class ResolutionRejection(BaseModel):
+    rejected_by: str
+    rejection_reason: str
+
 

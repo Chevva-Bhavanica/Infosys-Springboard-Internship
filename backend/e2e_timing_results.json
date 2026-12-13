@@ -1,0 +1,62 @@
+{
+    "benchmark": "M4.3.7 End-to-End API Timing",
+    "test_count": 3,
+    "http_201_count": 3,
+    "fully_completed_count": 3,
+    "partial_count": 0,
+    "failed_orchestration_count": 0,
+    "timing_ms": {
+        "mean": 36515.2,
+        "median": 39565.06,
+        "p95": 60505.22,
+        "min": 9475.32,
+        "max": 60505.22
+    },
+    "results": [
+        {
+            "test_case": 1,
+            "title": "NullPointerException during user login",
+            "http_status": 201,
+            "elapsed_ms": 9475.32,
+            "bug_id": "BUG-79690A70",
+            "orchestration_status": "completed",
+            "triage_status": "completed",
+            "log_analysis_status": "completed",
+            "root_cause_status": "completed",
+            "duplicate_detection_status": "completed",
+            "remediation_status": "completed",
+            "retrieval_status": "completed",
+            "verified_retrieval_status": "completed"
+        },
+        {
+            "test_case": 2,
+            "title": "TypeError during CSV data processing",
+            "http_status": 201,
+            "elapsed_ms": 60505.22,
+            "bug_id": "BUG-8DD97E5A",
+            "orchestration_status": "completed",
+            "triage_status": "completed",
+            "log_analysis_status": "completed",
+            "root_cause_status": "completed",
+            "duplicate_detection_status": "completed",
+            "remediation_status": "completed",
+            "retrieval_status": "completed",
+            "verified_retrieval_status": "completed"
+        },
+        {
+            "test_case": 3,
+            "title": "TypeError in payment validation",
+            "http_status": 201,
+            "elapsed_ms": 39565.06,
+            "bug_id": "BUG-8FAFC32A",
+            "orchestration_status": "completed",
+            "triage_status": "completed",
+            "log_analysis_status": "completed",
+            "root_cause_status": "completed",
+            "duplicate_detection_status": "completed",
+            "remediation_status": "completed",
+            "retrieval_status": "completed",
+            "verified_retrieval_status": "completed"
+        }
+    ]
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import DiagnosisReport from "./DiagnosisReport";
+import AnalyticsDashboard from "./components/analytics/AnalyticsDashboard";
 import { fetchBugs, submitBug } from "./api";
-
 const initial = {
   title: "", project_name: "", programming_language: "", severity: "Medium",
   description: "", stack_trace: "", error_logs: "", files: []
@@ -207,7 +207,7 @@ export default function App() {
   const [success, setSuccess] = useState(null);
   const [bugs, setBugs] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
-
+  const [activeView, setActiveView] = useState("submission");
   const totalSize = useMemo(() => form.files.reduce((n, f) => n + f.size, 0), [form.files]);
   const update = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
 
@@ -278,12 +278,37 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#"><span className="brand-mark">B</span><span>Bug<span className="brand-light">Diagnosis</span></span></a>
-        <span className="module-tag"><span className="live-dot"/> M1.3 · Bug Submission</span>
-      </header>
+  <a className="brand" href="#" onClick={e => {
+    e.preventDefault();
+    setActiveView("submission");
+  }}>
+    <span className="brand-mark">B</span>
+    <span>Bug<span className="brand-light">Diagnosis</span></span>
+  </a>
+
+  <nav className="main-navigation">
+    <button
+      type="button"
+      className={activeView === "submission" ? "nav-button active" : "nav-button"}
+      onClick={() => setActiveView("submission")}
+    >
+      Bug Submission
+    </button>
+
+    <button
+      type="button"
+      className={activeView === "analytics" ? "nav-button active" : "nav-button"}
+      onClick={() => setActiveView("analytics")}
+    >
+      Defect Analytics
+    </button>
+  </nav>
+</header>
 
       <main className="layout">
-        <section className="intro">
+        {activeView === "submission" ? (
+         <>
+          <section className="intro">
           <div className="eyebrow">INTELLIGENT SOFTWARE DEBUGGING</div>
           <h1>Every bug has a <span>starting point.</span></h1>
           <p>Submit the issue, attach the evidence, and prepare it for intelligent diagnosis.</p>
@@ -357,8 +382,16 @@ export default function App() {
             <div className="format-note"><b>Submission tip</b><p>Include the exact error message, steps to reproduce, and the relevant section of the log. Avoid uploading passwords, access tokens, or other secrets.</p></div>
           </aside>
         </div>
-        <footer>INTELLIGENT BUG DIAGNOSIS PLATFORM <span>·</span> MILESTONE 2.4</footer>
-      </main>
+                <footer>
+          INTELLIGENT BUG DIAGNOSIS PLATFORM
+          <span> · </span>
+          MILESTONE 4.1
+        </footer>
+    </>
+  ) : (
+    <AnalyticsDashboard />
+  )}
+</main>
     </div>
   );
 }

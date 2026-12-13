@@ -2,7 +2,7 @@
 import re
 import json
 import os
-from typing import Any, Dict, List
+from typing import Dict, Any, List, Optional
 
 from dotenv import load_dotenv
 from groq import AsyncGroq
@@ -122,6 +122,7 @@ async def analyze_root_cause(
     triage: Dict[str, Any],
     log_analysis: Dict[str, Any],
     similar_bugs: List[Dict[str, Any]],
+    verified_resolutions: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Generate evidence-grounded root cause hypotheses."""
 
@@ -175,9 +176,30 @@ async def analyze_root_cause(
             ),
         },
 
-        "similar_historical_bugs": _prepare_historical_bugs(
+                "similar_historical_bugs": _prepare_historical_bugs(
             similar_bugs
         ),
+
+        "verified_resolutions": [
+            {
+                "resolution_id": item.get("resolution_id"),
+                "bug_id": item.get("bug_id"),
+                "root_cause": _limit_text(
+                    item.get("root_cause"), 500
+                ),
+                "confirmed_fix": _limit_text(
+                    item.get("confirmed_fix"), 1000
+                ),
+                "validation_notes": _limit_text(
+                    item.get("validation_notes"), 500
+                ),
+                "similarity_score": item.get(
+                    "similarity_score", 0.0
+                ),
+                "developer_name": item.get("developer_name"),
+            }
+            for item in (verified_resolutions or [])[:5]
+        ],
     }
 
     system_prompt = """
@@ -188,6 +210,7 @@ Analyze the submitted software bug using:
 2. Triage Agent output.
 3. Log Analysis Agent output.
 4. Retrieved historical defect evidence.
+5. Approved, developer-confirmed verified resolutions.
 
 Requirements:
 - Generate one or more plausible root cause hypotheses.
@@ -197,6 +220,17 @@ Requirements:
   not verified fixes or confirmed root causes.
 - Never claim a historical issue was resolved unless
   the supplied information explicitly proves this.
+- Verified resolutions are separately supplied records that
+  have been developer-confirmed and approved.
+- Use verified resolutions as supporting evidence when relevant,
+  but do not assume their fixes apply to the current bug.
+- Never invent resolution IDs, bug IDs, confirmed fixes,
+  validation results, or developer names.
+- Similarity scores indicate textual similarity, not proof
+  of a shared root cause.
+- Do not mix verified resolutions with historical bug records.
+- Verified evidence will be added to the final output from
+  trusted retrieval records; do not fabricate verified evidence.
 - Similarity scores indicate textual similarity, not
   proof of a shared root cause.
 - Never invent files, methods, line numbers, or code behavior.
@@ -612,5 +646,79 @@ Return ONLY valid JSON in this structure:
 
     result["missing_information"] = cleaned_information
     result["agent_version"] = "root-cause-llm-v1"
+
+    # ---------------------------------------------------------
+    # M4.2 - Add trusted verified-resolution evidence
+    # ---------------------------------------------------------
+
+    retrieved_evidence = result.get("retrieved_evidence", [])
+
+    if not isinstance(retrieved_evidence, list):
+        retrieved_evidence = []
+
+    # The LLM may provide historical evidence only.
+    # Never trust model-generated verified resolution IDs.
+    historical_evidence = []
+
+    for item in retrieved_evidence:
+
+        if not isinstance(item, dict):
+            continue
+
+        item["source_type"] = "historical"
+        item["resolution_id"] = None
+        item["bug_id"] = None
+        item["root_cause"] = None
+        item["confirmed_fix"] = None
+        item["validation_notes"] = None
+
+        historical_evidence.append(item)
+
+    # Add verified evidence directly from database-backed retrieval.
+    trusted_verified_evidence = []
+
+    for item in (verified_resolutions or [])[:5]:
+
+        resolution_id = item.get("resolution_id")
+        bug_id = item.get("bug_id")
+        confirmed_fix = item.get("confirmed_fix")
+
+        # Incomplete records must never appear as verified evidence.
+        if not resolution_id or not bug_id or not confirmed_fix:
+            continue
+
+        try:
+            similarity_score = float(
+                item.get("similarity_score", 0.0)
+            )
+        except (TypeError, ValueError):
+            similarity_score = 0.0
+
+        similarity_score = max(
+            0.0,
+            min(1.0, similarity_score)
+        )
+
+        trusted_verified_evidence.append({
+            "historical_bug_id": None,
+            "summary": f"Verified resolution for bug {bug_id}",
+            "matched_chunk_type": "verified_fix",
+            "similarity_score": similarity_score,
+            "evidence_excerpt": str(confirmed_fix)[:1000],
+            "source_type": "verified_resolution",
+            "resolution_id": str(resolution_id),
+            "bug_id": str(bug_id),
+            "root_cause": str(
+                item.get("root_cause") or ""
+            ),
+            "confirmed_fix": str(confirmed_fix),
+            "validation_notes": str(
+                item.get("validation_notes") or ""
+            ),
+        })
+
+    result["retrieved_evidence"] = (
+        historical_evidence + trusted_verified_evidence
+    )
 
     return result

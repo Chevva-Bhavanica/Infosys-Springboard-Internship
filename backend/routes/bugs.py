@@ -13,9 +13,12 @@ from agents.log_analysis_agent import analyze_logs
 from agents.root_cause_agent import analyze_root_cause
 from agents.duplicate_detection_agent import detect_duplicates
 from agents.remediation_agent import generate_remediation
+
 from app_database import get_connection
 from schemas import BugReportOut, BugSubmissionResponse
+
 from retrieval import find_similar_bugs
+from verified_retrieval import find_similar_verified_resolutions
 
 
 router = APIRouter(tags=["Bug Reports"])
@@ -34,6 +37,7 @@ SEVERITIES = {"Low", "Medium", "High", "Critical"}
 # ============================================================
 
 def validate_file_content(filename: str, content: bytes):
+
     ext = Path(filename).suffix.lower()
 
     if ext == ".pdf" and not content.startswith(b"%PDF-"):
@@ -94,7 +98,6 @@ def serialize_bug(conn, row):
         (row["bug_id"],)
     ).fetchone()
 
-    # Default values
     triage_data = None
     triage_status = "pending"
     triage_error = None
@@ -113,68 +116,107 @@ def serialize_bug(conn, row):
     duplicate_detection_status = "pending"
     duplicate_detection_error = None
 
-    orchestration_status = "pending"
     remediation_data = None
     remediation_status = "pending"
     remediation_error = None
 
-    # Triage results
+    orchestration_status = "pending"
+
+    retrieval_status = "pending"
+    verified_retrieval_status = "pending"
+
+    similar_bugs = []
+    verified_resolutions = []
+
+    # --------------------------------------------------------
+    # TRIAGE
+    # --------------------------------------------------------
+
     if triage_row:
+
         triage_status = triage_row["status"]
         triage_error = triage_row["error"]
 
         if triage_row["result_json"]:
-            triage_data = json.loads(triage_row["result_json"])
+            triage_data = json.loads(
+                triage_row["result_json"]
+            )
 
-    # Agent context
+    # --------------------------------------------------------
+    # AGENT CONTEXT
+    # --------------------------------------------------------
+
     if context_row:
 
-        agent_context = json.loads(context_row["context_json"])
+        agent_context = json.loads(
+            context_row["context_json"]
+        )
 
-        log_analysis_data = agent_context.get("log_analysis")
+        log_analysis_data = agent_context.get(
+            "log_analysis"
+        )
 
         log_analysis_status = agent_context.get(
-            "log_analysis_status",
-            "pending"
+            "log_analysis_status", "pending"
         )
 
         log_analysis_error = agent_context.get(
             "log_analysis_error"
         )
 
-        root_cause_data = agent_context.get("root_cause")
+        root_cause_data = agent_context.get(
+            "root_cause"
+        )
 
         root_cause_status = agent_context.get(
-            "root_cause_status",
-            "pending"
+            "root_cause_status", "pending"
         )
 
         root_cause_error = agent_context.get(
             "root_cause_error"
         )
-        duplicate_detection_data = agent_context.get("duplicate_detection")
+
+        duplicate_detection_data = agent_context.get(
+            "duplicate_detection"
+        )
 
         duplicate_detection_status = agent_context.get(
-            "duplicate_detection_status",
-            "pending"
-)
+            "duplicate_detection_status", "pending"
+        )
 
         duplicate_detection_error = agent_context.get(
             "duplicate_detection_error"
-)
-        remediation_data = agent_context.get("remediation")
+        )
 
-        remediation_data = agent_context.get("remediation")
+        remediation_data = agent_context.get(
+            "remediation"
+        )
 
         remediation_status = agent_context.get(
-            "remediation_status",
-            "pending"
+            "remediation_status", "pending"
         )
 
         remediation_error = agent_context.get(
             "remediation_error"
         )
+
         orchestration_status = context_row["status"]
+
+        retrieval_status = agent_context.get(
+            "retrieval_status", "pending"
+        )
+
+        verified_retrieval_status = agent_context.get(
+            "verified_retrieval_status", "pending"
+        )
+
+        similar_bugs = agent_context.get(
+            "similar_bugs", []
+        )
+
+        verified_resolutions = agent_context.get(
+            "retrieved_verified_resolutions", []
+        )
 
     return {
         **dict(row),
@@ -202,6 +244,12 @@ def serialize_bug(conn, row):
         "remediation": remediation_data,
         "remediation_status": remediation_status,
         "remediation_error": remediation_error,
+
+        "similar_bugs": similar_bugs,
+        "retrieval_status": retrieval_status,
+
+        "retrieved_verified_resolutions": verified_resolutions,
+        "verified_retrieval_status": verified_retrieval_status,
 
         "agent_context": agent_context,
         "orchestration_status": orchestration_status
@@ -274,7 +322,10 @@ async def create_bug(
     if len(stack_trace) > 100000 or len(error_logs) > 100000:
         raise HTTPException(
             422,
-            detail="Stack trace and error logs must each be 100,000 characters or fewer."
+            detail=(
+                "Stack trace and error logs must each be "
+                "100,000 characters or fewer."
+            )
         )
 
     # --------------------------------------------------------
@@ -317,7 +368,9 @@ async def create_bug(
         if len(content) > MAX_FILE_SIZE:
             raise HTTPException(
                 413,
-                detail=f"{original_name} exceeds the 10 MB per-file limit."
+                detail=(
+                    f"{original_name} exceeds the 10 MB per-file limit."
+                )
             )
 
         total_bytes += len(content)
@@ -441,7 +494,7 @@ async def create_bug(
             bug_data = serialize_bug(conn, row)
 
         # ----------------------------------------------------
-        # 6. PREPARE HISTORICAL RETRIEVAL QUERY
+        # 6. PREPARE RETRIEVAL QUERY
         # ----------------------------------------------------
 
         query = "\n".join([
@@ -453,6 +506,13 @@ async def create_bug(
             error_logs
         ])
 
+        retrieval_context = {
+            "project_name": project_name,
+            "programming_language": programming_language,
+            "title": title,
+            "description": description
+        }
+
         # ----------------------------------------------------
         # 7. RETRIEVE SIMILAR HISTORICAL BUGS
         # ----------------------------------------------------
@@ -462,13 +522,10 @@ async def create_bug(
             similar_bugs = find_similar_bugs(
                 query,
                 top_k=5,
-                context={
-                    "project_name": project_name,
-                    "programming_language": programming_language,
-                    "title": title,
-                    "description": description
-    }
-)
+                context=retrieval_context
+            )
+
+            similar_bugs = similar_bugs or []
 
             retrieval_status = "completed"
 
@@ -483,13 +540,48 @@ async def create_bug(
 
             retrieval_status = "unavailable"
 
-        # Add retrieval results to response
         bug_data["similar_bugs"] = similar_bugs
-
         bug_data["retrieval_status"] = retrieval_status
 
         # ----------------------------------------------------
-        # 8. INITIALIZE AGENT OUTPUTS
+        # 8. RETRIEVE APPROVED VERIFIED RESOLUTIONS (M4.2)
+        # ----------------------------------------------------
+
+        try:
+
+            verified_resolutions = (
+                find_similar_verified_resolutions(
+                    query,
+                    top_k=5,
+                    exclude_bug_id=bug_id
+                )
+            )
+
+            verified_resolutions = verified_resolutions or []
+
+            verified_retrieval_status = "completed"
+
+        except Exception as verified_retrieval_error:
+
+            print(
+                "Verified resolution retrieval error:",
+                verified_retrieval_error
+            )
+
+            verified_resolutions = []
+
+            verified_retrieval_status = "unavailable"
+
+        bug_data["retrieved_verified_resolutions"] = (
+            verified_resolutions
+        )
+
+        bug_data["verified_retrieval_status"] = (
+            verified_retrieval_status
+        )
+
+        # ----------------------------------------------------
+        # 9. INITIALIZE AGENT OUTPUTS
         # ----------------------------------------------------
 
         triage_data = None
@@ -532,7 +624,6 @@ async def create_bug(
 
             triage_status = "completed"
 
-            # Persist triage result
             with get_connection() as conn:
 
                 conn.execute(
@@ -559,7 +650,6 @@ async def create_bug(
         except Exception as exc:
 
             triage_status = "failed"
-
             triage_error = str(exc)[:1000]
 
             print("Triage Agent error:", exc)
@@ -588,13 +678,12 @@ async def create_bug(
         except Exception as exc:
 
             log_analysis_status = "failed"
-
             log_analysis_error = str(exc)[:1000]
 
             print("Log Analysis Agent error:", exc)
 
         # ----------------------------------------------------
-        # C. ROOT CAUSE AGENT (M3.1)
+        # C. ROOT CAUSE AGENT (M3.1 + M4.2)
         # ----------------------------------------------------
 
         try:
@@ -603,7 +692,8 @@ async def create_bug(
                 bug_report=bug_data,
                 triage=triage_data or {},
                 log_analysis=log_analysis_data or {},
-                similar_bugs=similar_bugs or []
+                similar_bugs=similar_bugs or [],
+                verified_resolutions=verified_resolutions or []
             )
 
             root_cause_status = "completed"
@@ -611,12 +701,12 @@ async def create_bug(
         except Exception as exc:
 
             root_cause_status = "failed"
-
             root_cause_error = str(exc)[:1000]
 
             print("Root Cause Agent error:", exc)
-            # ----------------------------------------------------
-        # D. DUPLICATE DETECTION AGENT (M3.2)
+
+        # ----------------------------------------------------
+        # D. DUPLICATE DETECTION AGENT (M3.2 + M4.2)
         # ----------------------------------------------------
 
         try:
@@ -624,20 +714,21 @@ async def create_bug(
             duplicate_detection_data = detect_duplicates(
                 bug_report=bug_data,
                 bug_id=bug_id,
-                top_k=5
-          )  
+                top_k=5,
+                verified_resolutions=verified_resolutions or []
+            )
 
             duplicate_detection_status = "completed"
 
         except Exception as exc:
 
             duplicate_detection_status = "failed"
-
             duplicate_detection_error = str(exc)[:1000]
 
             print("Duplicate Detection Agent error:", exc)
-                # ----------------------------------------------------
-        # E. REMEDIATION AGENT (M3.3)
+
+        # ----------------------------------------------------
+        # E. REMEDIATION AGENT (M3.3 + M4.2)
         # ----------------------------------------------------
 
         try:
@@ -648,7 +739,8 @@ async def create_bug(
                 log_analysis=log_analysis_data or {},
                 root_cause=root_cause_data or {},
                 duplicate_detection=duplicate_detection_data or {},
-                similar_bugs=similar_bugs or []
+                similar_bugs=similar_bugs or [],
+                verified_resolutions=verified_resolutions or []
             )
 
             remediation_status = "completed"
@@ -656,19 +748,25 @@ async def create_bug(
         except Exception as exc:
 
             remediation_status = "failed"
-
             remediation_error = str(exc)[:1000]
 
             print("Remediation Agent error:", exc)
 
-
         # ----------------------------------------------------
-        # D. COMBINE AGENT OUTPUTS
+        # 10. COMBINE AGENT OUTPUTS
         # ----------------------------------------------------
 
         agent_context = {
 
             "bug_id": bug_id,
+
+            "retrieval_status": retrieval_status,
+            "similar_bugs": similar_bugs or [],
+
+            "verified_retrieval_status": verified_retrieval_status,
+            "retrieved_verified_resolutions": (
+                verified_resolutions or []
+            ),
 
             "triage": triage_data,
             "triage_status": triage_status,
@@ -677,7 +775,6 @@ async def create_bug(
             "log_analysis": log_analysis_data,
             "log_analysis_status": log_analysis_status,
             "log_analysis_error": log_analysis_error,
-            
 
             "root_cause": root_cause_data,
             "root_cause_status": root_cause_status,
@@ -690,17 +787,18 @@ async def create_bug(
             "remediation": remediation_data,
             "remediation_status": remediation_status,
             "remediation_error": remediation_error
-
         }
 
-        # Determine overall orchestration status
+        # ----------------------------------------------------
+        # 11. DETERMINE ORCHESTRATION STATUS
+        # ----------------------------------------------------
+
         statuses = [
             triage_status,
             log_analysis_status,
             root_cause_status,
             duplicate_detection_status,
             remediation_status
-
         ]
 
         if all(status == "completed" for status in statuses):
@@ -716,7 +814,7 @@ async def create_bug(
             orchestration_status = "partial"
 
         # ----------------------------------------------------
-        # E. PERSIST COMMON AGENT CONTEXT
+        # 12. PERSIST COMMON AGENT CONTEXT
         # ----------------------------------------------------
 
         context_error = (
@@ -725,7 +823,7 @@ async def create_bug(
             or root_cause_error
             or duplicate_detection_error
             or remediation_error
-    )
+        )
 
         try:
 
@@ -759,7 +857,7 @@ async def create_bug(
             orchestration_status = "partial"
 
         # ----------------------------------------------------
-        # F. ADD RESULTS TO API RESPONSE
+        # 13. ADD RESULTS TO API RESPONSE
         # ----------------------------------------------------
 
         bug_data["triage"] = triage_data
@@ -777,19 +875,19 @@ async def create_bug(
         bug_data["duplicate_detection"] = duplicate_detection_data
         bug_data["duplicate_detection_status"] = duplicate_detection_status
         bug_data["duplicate_detection_error"] = duplicate_detection_error
-        
+
         bug_data["remediation"] = remediation_data
         bug_data["remediation_status"] = remediation_status
         bug_data["remediation_error"] = remediation_error
-        bug_data["agent_context"] = agent_context
 
+        bug_data["agent_context"] = agent_context
         bug_data["orchestration_status"] = orchestration_status
 
         return bug_data
 
     except Exception:
 
-        # Remove saved files if submission fails
+        # Remove saved files if submission fails.
         for path in saved_paths:
             path.unlink(missing_ok=True)
 

@@ -110,6 +110,11 @@ def build_explanation(
         reasons.append(
             "Match retrieved from the historical bug knowledge base."
         )
+    elif match_type == "verified_resolution":
+        reasons.append(
+            "Match retrieved from an approved, developer-confirmed "
+            "resolution in the verified knowledge base."
+        )
     else:
         reasons.append(
             "Match found among previously submitted bug reports."
@@ -342,18 +347,86 @@ def get_historical_matches(
         })
 
     return matches
+def get_verified_resolution_matches(
+    bug_report: Dict[str, Any],
+    bug_id: str,
+    verified_resolutions: Optional[List[Dict[str, Any]]] = None
+) -> List[Dict[str, Any]]:
+    """Convert trusted verified resolutions into duplicate matches."""
 
+    matches = []
+    query = prepare_bug_text(bug_report)
+    current_exception = extract_exception(query)
+
+    for item in (verified_resolutions or []):
+
+        if not isinstance(item, dict):
+            continue
+
+        resolution_bug_id = item.get("bug_id")
+        resolution_id = item.get("resolution_id")
+        confirmed_fix = item.get("confirmed_fix")
+
+        # Never match the current bug against its own resolution.
+        if not resolution_bug_id or resolution_bug_id == bug_id:
+            continue
+
+        if not resolution_id or not confirmed_fix:
+            continue
+
+        try:
+            score = float(item.get("similarity_score", 0.0))
+        except (TypeError, ValueError):
+            continue
+
+        if not np.isfinite(score):
+            continue
+
+        score = max(0.0, min(1.0, score))
+        classification = classify_score(score)
+
+        if not classification:
+            continue
+
+        root_cause = item.get("root_cause", "")
+        validation_notes = item.get("validation_notes", "")
+
+        matches.append({
+            "matching_bug_id": resolution_bug_id,
+            "match_type": "verified_resolution",
+            "resolution_id": resolution_id,
+            "summary": f"Verified resolution for bug {resolution_bug_id}",
+            "project": "",
+            "component": "",
+            "exception_type": None,
+            "error_message": None,
+            "similarity_score": round(score, 4),
+            "match_classification": classification,
+            "root_cause": root_cause,
+            "resolution_summary": confirmed_fix,
+            "confirmed_fix": confirmed_fix,
+            "validation_notes": validation_notes,
+            "match_explanation": build_explanation(
+                score,
+                current_exception,
+                None,
+                "verified_resolution"
+            )
+        })
+
+    return matches
 
 def detect_duplicates(
     bug_report: Dict[str, Any],
     bug_id: str,
-    top_k: int = 5
+    top_k: int = 5,
+    verified_resolutions: Optional[List[Dict[str, Any]]] = None
 ) -> Dict[str, Any]:
     """
     Detect likely duplicates and related bugs using semantic similarity.
 
-    Searches both the historical knowledge base and previously submitted
-    bug reports.
+    Searches historical bugs, submitted bug reports, and approved
+    developer-confirmed resolutions.
     """
 
     historical_matches = get_historical_matches(
@@ -367,7 +440,17 @@ def detect_duplicates(
         top_k
     )
 
-    all_matches = historical_matches + submitted_matches
+    verified_matches = get_verified_resolution_matches(
+        bug_report,
+        bug_id,
+        verified_resolutions
+    )
+
+    all_matches = (
+        historical_matches
+        + submitted_matches
+        + verified_matches
+    )
 
     all_matches.sort(
         key=lambda item: item["similarity_score"],
@@ -383,8 +466,8 @@ def detect_duplicates(
             "matching_bug_ids": [],
             "matches": [],
             "analysis_summary": (
-                "No sufficiently similar historical or previously "
-                "submitted bug reports were identified."
+                "No sufficiently similar historical, submitted, "
+                "or verified-resolution records were identified."
             ),
             "agent_version": AGENT_VERSION
         }
@@ -397,14 +480,13 @@ def detect_duplicates(
     if has_duplicate:
         status = "likely_duplicate"
         summary = (
-            "One or more existing reports have similarity scores "
+            "One or more existing records have similarity scores "
             "above the likely-duplicate threshold."
         )
-
     else:
         status = "related_issue"
         summary = (
-            "Related bug reports were found, but none crossed "
+            "Related records were found, but none crossed "
             "the likely-duplicate threshold."
         )
 

@@ -7,7 +7,8 @@ from pathlib import Path
 
 from app_database import init_db
 from routes.bugs import router as bugs_router
-
+from routes.analytics import router as analytics_router
+from routes.resolutions import router as resolutions_router
 ROOT = Path(__file__).resolve().parent
 UPLOAD_DIR = ROOT / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -35,8 +36,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(bugs_router, prefix="/api")
-
-
+app.include_router(analytics_router, prefix="/api")
+app.include_router(resolutions_router, prefix="/api")
 @app.on_event("startup")
 def startup():
     init_db()
