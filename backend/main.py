@@ -6,6 +6,7 @@ from fastapi.openapi.utils import get_openapi
 from pathlib import Path
 
 from app_database import init_db
+from database import create_database
 from routes.bugs import router as bugs_router
 from routes.analytics import router as analytics_router
 from routes.resolutions import router as resolutions_router
@@ -41,6 +42,14 @@ app.include_router(resolutions_router, prefix="/api")
 @app.on_event("startup")
 def startup():
     init_db()
+
+    historical_db = ROOT / "data" / "processed" / "historical_bugs.db"
+
+    if not historical_db.exists():
+        print("Historical database not found. Creating it from CSV...")
+        create_database()
+    else:
+        print("Historical database already exists.")
 
 
 @app.get("/api/health")
