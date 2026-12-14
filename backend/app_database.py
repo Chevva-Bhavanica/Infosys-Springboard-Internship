@@ -1,14 +1,16 @@
 
+import os
 import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "bug_reports.db"
+DB_PATH = Path(os.getenv("BUG_DB_PATH", str(BASE_DIR / "bug_reports.db")))
 
 
 @contextmanager
 def get_connection():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

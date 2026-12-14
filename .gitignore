@@ -1,62 +1,54 @@
+# Python bytecode and caches
 __pycache__/
+**/__pycache__/
 *.py[cod]
-.venv/
-venv/
-node_modules/
-dist/
-backend/bug_reports.db
-backend/uploads/*
-!backend/uploads/.gitkeep
-.env
-__pycache__/
-*.pyc
-venv/
-.env
-.env.*
-!.env.example
-node_modules/
-.pytest_cache/
-.idea/
-.vscode/
-*.db
-*.sqlite3
-uploads/
-# Python
-__pycache__/
-*.py[cod]
+*$py.class
 *.pyd
+.pytest_cache/
+**/.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
 .venv/
+**/.venv/
 venv/
+**/venv/
 env/
 
 # Environment variables
 .env
 .env.*
-
-# IDE
-.vscode/
-.idea/
-
-# Node
-node_modules/
-dist/
-
-# Logs
-*.log
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Python testing
-.pytest_cache/
-.coverage
-htmlcov/
+!.env.example
 backend/.env
-# Temporary and backup files
-backend/3
-backend/*.bak
+backend/.env.*
+!backend/.env.example
+
+# Node / Frontend
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Databases and runtime uploads
+*.db
+*.sqlite3
+backend/bug_reports.db
+backend/uploads/*
+!backend/uploads/.gitkeep
+uploads/
 
 # Generated verified-fix index
 backend/data/processed/verified_fixes.faiss
 backend/data/processed/verified_fixes_metadata.json
+
+# Temporary and backup files
+backend/3
+backend/*.bak
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
