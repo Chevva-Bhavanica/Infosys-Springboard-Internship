@@ -2,18 +2,28 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from dotenv import load_dotenv
+from fastapi import FastAPI, Depends, HTTPException
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
 from app_database import init_db
+from auth import (
+    require_auth,
+    verify_login_password,
+    create_access_token,
+    TOKEN_LIFETIME,
+)
 from routes.bugs import router as bugs_router
 from routes.analytics import router as analytics_router
 from routes.resolutions import router as resolutions_router
 
-ROOT = Path(__file__).resolve().parent
 UPLOAD_DIR = ROOT / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 STATIC_DIR = ROOT / "static"
@@ -23,6 +33,33 @@ app = FastAPI(
     description="M1.3 - Bug Submission Module API",
     version="1.0.0",
 )
+
+class LoginRequest(BaseModel):
+    password: str
+
+
+@app.post("/api/auth/login")
+def login(request: LoginRequest):
+    try:
+        valid = verify_login_password(request.password)
+    except RuntimeError:
+        raise HTTPException(
+            status_code=503,
+            detail="Authentication is not configured."
+        )
+
+    if not valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect password."
+        )
+
+    return {
+        "access_token": create_access_token(),
+        "token_type": "bearer",
+        "expires_in": TOKEN_LIFETIME
+    }
+
 
 default_origins = [
     "http://127.0.0.1:5300",
@@ -48,9 +85,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(bugs_router, prefix="/api")
-app.include_router(analytics_router, prefix="/api")
-app.include_router(resolutions_router, prefix="/api")
+
+app.include_router(
+    bugs_router,
+    prefix="/api",
+    dependencies=[Depends(require_auth)]
+)
+
+app.include_router(
+    analytics_router,
+    prefix="/api",
+    dependencies=[Depends(require_auth)]
+)
+
+app.include_router(
+    resolutions_router,
+    prefix="/api",
+    dependencies=[Depends(require_auth)]
+)
+
 
 if (STATIC_DIR / "assets").is_dir():
     app.mount(

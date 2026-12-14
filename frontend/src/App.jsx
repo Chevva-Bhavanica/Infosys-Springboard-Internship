@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import DiagnosisReport from "./DiagnosisReport";
 import AnalyticsDashboard from "./components/analytics/AnalyticsDashboard";
-import { fetchBugs, submitBug } from "./api";
+import {
+  fetchBugs,
+  submitBug,
+  login,
+  getAuthToken,
+  setAuthToken,
+  clearAuthToken
+} from "./api";
 const initial = {
   title: "", project_name: "", programming_language: "", severity: "Medium",
   description: "", stack_trace: "", error_logs: "", files: []
@@ -199,7 +206,7 @@ function DiagnosisResults({ result }) {
     </section>
   );
 }
-export default function App() {
+function DashboardApp() {
   const [form, setForm] = useState(initial);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -395,3 +402,102 @@ export default function App() {
     </div>
   );
 }
+
+function LoginScreen({ onLogin }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const result = await login(password);
+
+      setAuthToken(result.access_token);
+      onLogin();
+    } catch (err) {
+      setError(err.message || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="login-page">
+      <form className="login-card" onSubmit={handleSubmit}>
+        <div className="login-brand">
+          <span className="brand-mark">B</span>
+          <span>Bug<span className="brand-light">Diagnosis</span></span>
+        </div>
+
+        <div className="section-kicker">SECURE ACCESS</div>
+        <h1>Welcome back</h1>
+        <p>Sign in to access the Intelligent Bug Diagnosis Platform.</p>
+
+        <label htmlFor="login-password">Access password</label>
+        <input
+          id="login-password"
+          type="password"
+          value={password}
+          onChange={event => setPassword(event.target.value)}
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          required
+        />
+
+        {error && <div className="alert error">{error}</div>}
+
+        <button className="submit-button" type="submit" disabled={loading}>
+          {loading ? "Signing in..." : "Sign in"}
+        </button>
+
+        <small>Authorized access only.</small>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [authenticated, setAuthenticated] = useState(
+    () => Boolean(getAuthToken())
+  );
+
+  useEffect(() => {
+    function handleAuthExpired() {
+      clearAuthToken();
+      setAuthenticated(false);
+    }
+
+    window.addEventListener("auth-expired", handleAuthExpired);
+
+    return () => {
+      window.removeEventListener("auth-expired", handleAuthExpired);
+    };
+  }, []);
+
+  function handleLogout() {
+    clearAuthToken();
+    setAuthenticated(false);
+  }
+
+  if (!authenticated) {
+    return <LoginScreen onLogin={() => setAuthenticated(true)} />;
+  }
+
+  return (
+    <>
+      <DashboardApp />
+      <button
+        type="button"
+        className="logout-button"
+        onClick={handleLogout}
+      >
+        Log out
+      </button>
+    </>
+  );
+}
+

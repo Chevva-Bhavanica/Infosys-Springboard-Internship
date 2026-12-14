@@ -1,10 +1,29 @@
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
+const TOKEN_KEY = "bug_platform_access_token";
+
+export function getAuthToken() {
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token) {
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearAuthToken() {
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
 async function parseResponse(response) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearAuthToken();
+      window.dispatchEvent(new Event("auth-expired"));
+    }
+
     const detail = data.detail;
     throw new Error(
       Array.isArray(detail)
@@ -14,6 +33,35 @@ async function parseResponse(response) {
   }
 
   return data;
+}
+
+async function apiFetch(url, options = {}) {
+  const token = getAuthToken();
+
+  const headers = new Headers(options.headers || {});
+
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  return parseResponse(
+    await fetch(url, {
+      ...options,
+      headers
+    })
+  );
+}
+
+export async function login(password) {
+  const response = await fetch(`${API_BASE}/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ password })
+  });
+
+  return parseResponse(response);
 }
 
 export async function submitBug(form) {
@@ -35,21 +83,17 @@ export async function submitBug(form) {
     body.append("files", file);
   }
 
-  return parseResponse(
-    await fetch(`${API_BASE}/bugs`, {
-      method: "POST",
-      body
-    })
-  );
+  return apiFetch(`${API_BASE}/bugs`, {
+    method: "POST",
+    body
+  });
 }
 
 export async function fetchBugs() {
-  return parseResponse(
-    await fetch(`${API_BASE}/bugs?limit=20`)
-  );
+  return apiFetch(`${API_BASE}/bugs?limit=20`);
 }
 
-// M4.1: Analytics API functions
+// Analytics API functions
 
 function buildAnalyticsQuery(filters = {}) {
   const params = new URLSearchParams();
@@ -67,9 +111,7 @@ function buildAnalyticsQuery(filters = {}) {
 async function fetchAnalytics(endpoint, filters = {}) {
   const query = buildAnalyticsQuery(filters);
 
-  return parseResponse(
-    await fetch(`${API_BASE}/analytics/${endpoint}${query}`)
-  );
+  return apiFetch(`${API_BASE}/analytics/${endpoint}${query}`);
 }
 
 export async function fetchAnalyticsOverview(filters = {}) {
