@@ -1,151 +1,535 @@
-#  Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance
+# Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance
 
-**Infosys Springboard Virtual Internship Program**
+**Infosys Springboard Virtual Internship Program**\
+**Domain:** Artificial Intelligence · Machine Learning · Software
+Engineering · NLP · Retrieval-Augmented Generation
 
-An intelligent, AI-powered software debugging platform designed to automate bug understanding, historical defect analysis, root cause identification, and fix recommendation using Retrieval-Augmented Generation (RAG), semantic similarity, and multi-agent architecture.
+A web-based AI-assisted debugging platform that accepts software bug
+reports, analyzes stack traces and error logs, retrieves semantically
+related historical defects, coordinates five specialized diagnosis
+agents, and presents evidence-supported root-cause hypotheses and fix
+recommendations.
 
----
+> **Important:** The platform is a developer decision-support tool.
+> Root-cause findings are hypotheses and remediation outputs are
+> suggestions. Developers must review the evidence, inspect the code,
+> implement changes, and run appropriate tests before accepting a fix.
 
-## 📌 Project Overview
+------------------------------------------------------------------------
 
-Software debugging is a time-consuming process that requires developers to manually examine bug reports, stack traces, application logs, and historical defect records.
+## Table of Contents
 
-The **Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance** aims to simplify this process by providing an intelligent system that analyzes submitted bug reports, retrieves similar historical defects, identifies potential root causes, and recommends appropriate solutions.
+-   [Project Overview](#project-overview)
+-   [Objectives](#objectives)
+-   [Features](#features)
+-   [System Architecture](#system-architecture)
+-   [Five-Agent Diagnosis Pipeline](#five-agent-diagnosis-pipeline)
+-   [Retrieval-Augmented Generation Knowledge
+    Base](#retrieval-augmented-generation-knowledge-base)
+-   [Verified Resolution Workflow](#verified-resolution-workflow)
+-   [Technology Stack](#technology-stack)
+-   [Project Structure](#project-structure)
+-   [Installation and Local Setup](#installation-and-local-setup)
+-   [Configuration](#configuration)
+-   [Running the Application](#running-the-application)
+-   [Authentication](#authentication)
+-   [API Overview](#api-overview)
+-   [Testing and Evaluation](#testing-and-evaluation)
+-   [Deployment](#deployment)
+-   [Security and Operational Notes](#security-and-operational-notes)
+-   [Known Limitations](#known-limitations)
+-   [Future Enhancements](#future-enhancements)
+-   [Project Information](#project-information)
 
-The platform combines Natural Language Processing (NLP), Machine Learning, Retrieval-Augmented Generation (RAG), and a multi-agent architecture to improve the efficiency and accuracy of software debugging.
+------------------------------------------------------------------------
 
-### 🎯 Objectives
+## Project Overview
 
-- Automate the initial analysis and classification of software bugs.
-- Accept bug reports through direct text submission and file uploads.
-- Build a historical defect knowledge base using publicly available bug datasets.
-- Apply semantic similarity and vector-based retrieval to identify related bugs.
-- Analyze stack traces, error logs, and bug descriptions.
-- Identify potential root causes of software defects.
-- Generate intelligent fix recommendations.
-- Reduce manual debugging effort and improve developer productivity.
+Software debugging often requires developers to manually inspect bug
+descriptions, stack traces, application logs, source-code locations, and
+previously reported defects. These activities can be repetitive and
+time-consuming, particularly when similar issues have appeared in
+earlier releases or other projects.
 
----
+The **Intelligent Bug Diagnosis Platform with Fix Recommendation
+Assistance** brings several debugging-support activities into one
+workflow. A developer submits a bug report and supporting evidence
+through a React interface. The FastAPI backend validates and stores the
+report, retrieves relevant historical defects, executes specialized
+analysis agents, and returns a structured diagnosis report.
 
-## 🏗️ System Architecture
+The platform combines:
 
-The platform follows a modular, multi-agent architecture with a centralized orchestration layer and a Retrieval-Augmented Generation (RAG) knowledge base.
+-   Rule-based bug triage.
+-   Stack trace and error-log parsing.
+-   Sentence-transformer embeddings.
+-   FAISS vector similarity search.
+-   Retrieval-Augmented Generation (RAG).
+-   LLM-assisted root-cause hypothesis generation.
+-   Semantic duplicate and related-issue detection.
+-   LLM-assisted remediation recommendations.
+-   Defect analytics and structured reporting.
+-   A separate workflow for developer-confirmed and approved
+    resolutions.
 
-### High-Level Architecture
+## Objectives
 
-```mermaid
+1.  Provide a centralized web interface for submitting and managing
+    software bug reports.
+2.  Validate bug descriptions, severity, stack traces, logs, and
+    supporting attachments.
+3.  Classify bugs and estimate their priority and affected component.
+4.  Extract technical evidence from stack traces and application logs.
+5.  Build a searchable historical defect knowledge base.
+6.  Retrieve semantically similar defects using embeddings and vector
+    search.
+7.  Generate evidence-grounded root-cause hypotheses.
+8.  Identify likely duplicate and related issues.
+9.  Recommend possible fixes and validation steps.
+10. Present diagnostic results and defect analytics in a structured
+    interface.
+11. Support controlled reuse of developer-confirmed and approved
+    resolutions.
+
+------------------------------------------------------------------------
+
+## Features
+
+### Bug submission and management
+
+-   Submit bug title, project name, programming language, severity, and
+    description.
+-   Include stack traces and error logs.
+-   Upload supporting `.txt`, `.log`, `.json`, `.csv`, and `.pdf` files.
+-   Validate file extensions and content formats.
+-   Enforce a maximum of 5 files, 10 MB per file, and 25 MB total upload
+    size.
+-   Generate unique identifiers in the `BUG-XXXXXXXX` format.
+-   Store submitted reports, attachment metadata, and analysis context
+    in SQLite.
+-   List recent bug reports and retrieve a report by its bug ID.
+
+### Intelligent diagnosis
+
+-   Automatically classify and prioritize submitted defects.
+-   Parse exceptions, messages, files, classes, methods, and line
+    numbers from logs.
+-   Retrieve related historical defects.
+-   Generate possible root causes with supporting evidence and
+    confidence information.
+-   Identify likely duplicates and related issues.
+-   Generate fix suggestions, implementation guidance, and validation
+    steps.
+-   Track individual agent statuses and overall orchestration status.
+
+### Dashboard and reporting
+
+-   Login-protected application access.
+-   Dashboard and submitted bug views.
+-   Structured diagnosis report for a submitted bug.
+-   Analytics views for defect patterns and summaries.
+-   Resolution management workflow.
+-   Logout and protected-page access handling.
+
+------------------------------------------------------------------------
+
+## System Architecture
+
+The application follows a modular client-server architecture. The React
+frontend communicates with the FastAPI backend through REST APIs. The
+backend coordinates database operations, historical retrieval, agent
+execution, and reporting.
+
+``` mermaid
 flowchart TD
-    A["Developer / User"] --> B["Bug Submission Interface"]
-    B --> C["Bug Submission API"]
-    C --> D["Validation & Preprocessing"]
-    D --> E["Bug Database"]
+    U["Developer"] --> FE["React + Vite Frontend"]
+    FE --> API["FastAPI REST API"]
+    API --> AUTH["Authentication and Request Validation"]
+    AUTH --> DB["Application SQLite Database"]
+    AUTH --> ORCH["Bug Diagnosis Orchestrator"]
 
-    E --> F["Multi-Agent Orchestrator"]
+    DATA["Eclipse Historical Dataset"] --> PRE["Cleaning and Chunking"]
+    PRE --> EMB["SentenceTransformer Embeddings"]
+    EMB --> FAISS["FAISS Historical Vector Index"]
+    FAISS --> RET["Historical Retrieval"]
 
-    F --> G["Triage Agent"]
-    F --> H["Log Analysis Agent"]
-    F --> I["Root Cause Agent"]
-    F --> J["Duplicate Detection Agent"]
-    F --> K["Remediation Agent"]
+    ORCH --> TRI["Triage Agent"]
+    ORCH --> LOG["Log Analysis Agent"]
+    TRI --> CTX["Shared Diagnosis Context"]
+    LOG --> CTX
+    RET --> RCA["Root Cause Agent"]
+    CTX --> RCA
+    RET --> DUP["Duplicate Detection Agent"]
+    CTX --> DUP
+    RCA --> REM["Remediation Agent"]
+    DUP --> REM
 
-    L["Historical Bug Datasets"] --> M["Data Cleaning & Chunking"]
-    M --> N["Embedding Generation"]
-    N --> O["Vector Knowledge Base"]
+    VR["Approved Resolution Records"] --> VIDX["Verified Resolution Index"]
+    VIDX --> RCA
+    VIDX --> DUP
+    VIDX --> REM
 
-    G --> P["Diagnosis & Analysis"]
-    H --> P
-    I --> P
-    J --> P
-    O --> J
-    O --> I
-    P --> K
-
-    K --> Q["Fix Recommendations"]
-    Q --> R["Developer / User"]
+    REM --> REPORT["Structured Diagnosis Report"]
+    REPORT --> STORE["Persisted Agent Context"]
+    STORE --> UI["Diagnosis Report and Analytics UI"]
+    UI --> U
 ```
 
-### Architecture Components
+### Main architecture components
 
-| Component | Responsibility |
-|---|---|
-| User Interface | Accepts bug reports and displays results |
-| Bug Submission API | Handles bug submission and retrieval |
-| Validation Module | Validates and processes submitted information |
-| Bug Database | Stores bug reports and metadata |
-| Multi-Agent Orchestrator | Coordinates the five specialized agents |
-| Historical Knowledge Base | Stores historical software defect information |
-| Embedding Engine | Converts textual bug information into numerical vectors |
-| Retrieval Engine | Finds semantically similar historical defects |
-| Diagnosis Engine | Supports root cause analysis |
-| Recommendation Engine | Generates possible bug fixes |
+  -----------------------------------------------------------------------
+  Component                           Responsibility
+  ----------------------------------- -----------------------------------
+  React frontend                      Bug submission, dashboard,
+                                      diagnosis report, analytics, and
+                                      resolution views
 
-### Five Specialized AI Agents
+  FastAPI backend                     REST endpoints, request processing,
+                                      validation, and orchestration
 
-**1. Triage Agent**
+  Authentication module               Password verification and signed
+                                      access-token handling
 
-- Examines incoming bug reports.
-- Identifies bug categories and severity.
-- Organizes bugs for further analysis.
+  Application database                Stores bug reports, attachments
+                                      metadata, agent results, and
+                                      resolution records
 
-**2. Log Analysis Agent**
+  Historical defect database          Stores imported historical bug
+                                      records and chunks
 
-- Examines application logs and stack traces.
-- Identifies exceptions, error patterns, and relevant log information.
-- Extracts useful debugging evidence.
+  Embedding engine                    Converts bug text into semantic
+                                      vectors
 
-**3. Root Cause Agent**
+  FAISS index                         Retrieves semantically similar
+                                      historical defect chunks
 
-- Analyzes the submitted bug and retrieved historical defects.
-- Identifies potential causes of the issue.
-- Provides supporting diagnostic information.
+  Multi-agent orchestrator            Executes the five agents and
+                                      combines their outputs
 
-**4. Duplicate Detection Agent**
+  Verified-resolution index           Stores vectors for eligible
+                                      approved fixes
 
-- Searches the historical defect knowledge base.
-- Uses semantic similarity to identify duplicate or related bug reports.
-- Helps avoid repeated investigation of known issues.
+  Analytics module                    Computes defect summaries and
+                                      exposes analytics to the frontend
+  -----------------------------------------------------------------------
 
-**5. Remediation Agent**
+------------------------------------------------------------------------
 
-- Uses diagnosis results and historical solutions.
-- Generates possible corrective actions.
-- Provides fix recommendations to developers.
+## Five-Agent Diagnosis Pipeline
 
+The platform uses five specialized agents. They do not all use the same
+technique: the Triage and Log Analysis agents are rule-based, Duplicate
+Detection uses embeddings, and Root Cause and Remediation use the
+configured Groq LLM service.
 
-## 🛠️ Technology Stack
+### 1. Triage Agent
 
-| Technology | Purpose |
-|---|---|
-| Python | Core backend development |
-| FastAPI | REST API development |
-| Pydantic | Request validation and data schemas |
-| Sentence Transformers | Semantic embedding generation |
-| PyTorch | Supporting embedding model execution |
-| Pandas | Historical dataset processing |
-| NumPy | Numerical and vector operations |
-| RAG | Historical knowledge retrieval architecture |
-|React|Frontend user interface development|
-|JavaScript|Frontend application logic|
-|Vite|Frontend development server and production build|
-| Vector Similarity Search | Identifying related historical defects |
-| SQLite / Database Layer | Structured bug and knowledge-base storage, subject to configured database engine |
-| Git & GitHub | Version control and project management |
-| VS Code | Development environment |
+**Implementation:** Rule-based\
+**Module:** `backend/agents/triage_agent.py`
 
+Responsibilities:
 
-### Core AI/ML Concepts
+-   Analyze the submitted title, description, project, language, and
+    reported severity.
+-   Classify the bug category.
+-   Assess severity and priority.
+-   Identify the potentially affected component.
+-   Return confidence, reasoning, evidence, and missing-information
+    fields.
 
-- Natural Language Processing (NLP)
-- Retrieval-Augmented Generation (RAG)
-- Text Chunking
-- Sentence Embeddings
-- Semantic Similarity
-- Vector Search
-- Cosine Similarity
-- Multi-Agent Systems
+Priority mapping:
 
----
+  Severity   Priority
+  ---------- ----------
+  Critical   P0
+  High       P1
+  Medium     P2
+  Low        P3
 
+The agent uses deterministic keyword and pattern rules rather than an
+LLM prompt.
+
+### 2. Log Analysis Agent
+
+**Implementation:** Rule-based\
+**Module:** `backend/agents/log_analysis_agent.py`
+
+Responsibilities:
+
+-   Examine stack traces and error logs.
+-   Detect exception types and error messages.
+-   Extract candidate failure files, classes, methods, and line numbers.
+-   Build a probable code path.
+-   Return structured technical evidence and missing-information
+    details.
+
+The parser includes patterns for common Java, Python, JavaScript, .NET,
+and Go stack-trace formats. A parsed stack frame is a candidate failure
+location; it is not, by itself, proof of the root cause.
+
+### 3. Root Cause Agent
+
+**Implementation:** LLM-based\
+**Module:** `backend/agents/root_cause_agent.py`
+
+Responsibilities:
+
+-   Combine the original report, triage output, and log-analysis
+    findings.
+-   Review retrieved historical defects and eligible verified
+    resolutions.
+-   Generate probable root-cause hypotheses.
+-   Explain the reasoning and supporting evidence.
+-   Report confidence and missing information.
+-   Distinguish current report evidence from historical evidence and
+    verified-resolution evidence.
+
+The agent uses the configured Groq API model. Its structured output is
+parsed and validated before being returned.
+
+### 4. Duplicate Detection Agent
+
+**Implementation:** Embedding-based\
+**Module:** `backend/agents/duplicate_detection_agent.py`
+
+Responsibilities:
+
+-   Compare the incoming report with historical defects and previously
+    submitted reports.
+-   Use semantic similarity to rank potential matches.
+-   Return matching bug IDs, similarity scores, and match information.
+-   Classify likely duplicates and related issues using configured
+    thresholds.
+
+Default classification thresholds:
+
+  Similarity score         Classification
+  ------------------------ -------------------------------------
+  `>= 0.82`                Likely duplicate
+  `>= 0.62` and `< 0.82`   Related issue
+  `< 0.62`                 No duplicate/related classification
+
+These are application-level thresholds. Similarity does not prove that
+two defects have the same underlying cause.
+
+### 5. Remediation Agent
+
+**Implementation:** LLM-based\
+**Module:** `backend/agents/remediation_agent.py`
+
+Responsibilities:
+
+-   Use triage, log analysis, root-cause findings, duplicate matches,
+    and retrieved evidence.
+-   Generate possible corrective actions.
+-   Provide implementation guidance where sufficient information exists.
+-   Suggest validation and regression-testing steps.
+-   Identify evidence types and limitations.
+-   Avoid presenting unverified historical suggestions as confirmed
+    fixes.
+
+The output is structured and validated. Recommendations require
+developer review and testing.
+
+### Orchestration sequence
+
+The inspected implementation executes the agents sequentially and
+records individual execution status.
+
+1.  Accept and validate the submitted bug.
+2.  Store the original report and attachment metadata.
+3.  Execute Triage and Log Analysis.
+4.  Retrieve historical defect evidence.
+5.  Execute Root Cause Analysis.
+6.  Execute Duplicate Detection.
+7.  Execute Remediation.
+8.  Combine and persist agent outputs.
+9.  Return the diagnosis data to the frontend.
+
+The overall orchestration status distinguishes complete, partial, and
+failed execution. A failure in one agent is recorded separately so the
+original submission and other available findings are not silently
+discarded.
+
+------------------------------------------------------------------------
+
+## Retrieval-Augmented Generation Knowledge Base
+
+The historical defect knowledge base provides additional context to the
+diagnosis pipeline.
+
+### Data source and processing
+
+The inspected project uses an Eclipse sample dataset:
+
+``` text
+backend/data/raw/eclipse/sample_data.csv
+```
+
+The processed historical database is:
+
+``` text
+backend/data/processed/historical_bugs.db
+```
+
+The inspected dataset contains 100 historical bug records. The
+processing pipeline extracts descriptions, comments, and stack traces,
+divides them into chunks, generates embeddings, and creates a FAISS
+index.
+
+``` mermaid
+flowchart TD
+    A["Eclipse Historical Bug Dataset"] --> B["Data Loading and Cleaning"]
+    B --> C["Description, Comment, and Stack Trace Extraction"]
+    C --> D["Text Chunking"]
+    D --> E["SentenceTransformer Embeddings"]
+    E --> F["FAISS Index"]
+    F --> G["Semantic Similarity Retrieval"]
+    G --> H["Historical Evidence for Diagnosis Agents"]
+```
+
+### Chunking and embedding configuration
+
+  Item                         Inspected configuration/result
+  -------------------------- --------------------------------
+  Historical bug records                                  100
+  Chunk size                                 1,800 characters
+  Chunk overlap                                250 characters
+  Description chunks                                      117
+  Comment chunks                                          208
+  Stack-trace chunks                                       79
+  **Total indexed chunks**                            **404**
+  Embedding model                          `all-MiniLM-L6-v2`
+  Embedding dimensions                                    384
+  Embedding batch size                                     32
+  Vector index                            FAISS `IndexFlatIP`
+
+Embeddings are normalized before indexing. For normalized vectors,
+inner-product search is equivalent to cosine similarity.
+
+### Retrieval artifacts
+
+``` text
+backend/data/processed/
+├── bug_chunks.faiss
+└── bug_metadata.json
+```
+
+The FAISS index stores vectors. The JSON metadata maps retrieved vectors
+back to their source bug, project, component, chunk type, and text.
+
+### Retrieval behavior
+
+-   The query is embedded using the same SentenceTransformer model.
+-   FAISS retrieves the nearest historical chunks.
+-   Metadata is used to identify and group the corresponding historical
+    defects.
+-   Retrieval filters and ranking adjustments are applied before results
+    are passed to downstream agents.
+-   The default retrieval count is `top_k=5`.
+
+Historical matches provide supporting context. They should not be
+interpreted as proof that a new bug has the same cause or solution as a
+retrieved record.
+
+------------------------------------------------------------------------
+
+## Verified Resolution Workflow
+
+In addition to ordinary historical defects, the platform implements a
+separate workflow for developer-confirmed and approved resolutions.
+
+### Workflow
+
+1.  A developer submits resolution details for a bug.
+2.  The resolution records the root cause, resolution, confirmed fix,
+    validation notes, and developer information.
+3.  The record goes through the approval workflow.
+4.  Only eligible records are included in the verified-resolution index.
+5.  The indexing process creates embeddings and updates the separate
+    FAISS index and metadata.
+6.  Later bug reports can retrieve eligible verified resolutions as
+    additional evidence.
+
+A resolution is eligible for verified indexing only when:
+
+``` text
+approval_status = 'approved'
+developer_confirmed = 1
+```
+
+### Indexing safeguards
+
+The implementation includes:
+
+-   Content hashing.
+-   Temporary file generation.
+-   Index and metadata count verification.
+-   Atomic file replacement.
+-   Index-status updates.
+-   Retrieval-cache clearing.
+
+### Important status qualification
+
+The resolution submission, approval/rejection, and indexing workflow is
+implemented. In the inspected project documentation snapshot, however,
+the verified-resolution index contained **zero approved fixes**.
+Therefore, the workflow should not be described as having a populated
+verified-fix knowledge base unless a later live test confirms that
+approved fixes have been indexed and retrieved.
+
+------------------------------------------------------------------------
+
+## Technology Stack
+
+  -----------------------------------------------------------------------
+  Layer                   Technology              Purpose
+  ----------------------- ----------------------- -----------------------
+  Frontend                React                   User interface
+
+  Frontend tooling        Vite                    Development server and
+                                                  production build
+
+  Frontend language       JavaScript              UI and application
+                                                  logic
+
+  Backend language        Python                  Backend and AI/ML logic
+
+  API framework           FastAPI                 REST API
+
+  ASGI server             Uvicorn                 Backend execution
+
+  Data validation         Pydantic                Request and response
+                                                  schemas
+
+  Application database    SQLite                  Bug reports, agent
+                                                  context, and
+                                                  resolutions
+
+  Historical vector       FAISS                   Similarity search
+  search                                          
+
+  Embedding framework     Sentence Transformers   Semantic embeddings
+
+  Embedding model         `all-MiniLM-L6-v2`      Text representation
+
+  ML runtime              PyTorch                 Embedding model
+                                                  execution
+
+  Data processing         Pandas, NumPy           Dataset processing and
+                                                  numerical operations
+
+  LLM provider            Groq API                Root-cause and
+                                                  remediation generation
+
+  Version control         Git and GitHub          Source control
+
+  Deployment              Vercel + Cloudflare     Frontend hosting and
+                          Quick Tunnel            temporary backend
+                                                  exposure
+  -----------------------------------------------------------------------
+
+------------------------------------------------------------------------
 ## 📂 Project Development – Milestone 1
 
 **Milestone 1: Foundation & Bug Understanding**
@@ -522,147 +906,766 @@ flowchart TD
 5. Generated semantic embeddings using Sentence Transformers.
 6. Prepared the embedding-based knowledge base.
 7. Implemented the foundation for retrieving semantically similar bugs.
+---
 
-**Current Knowledge Base Processing Results:**
+## 🚀 Project Development – Milestone 4
+
+**Milestone 4: Frontend Development, Dashboard & Reporting**
+
+Milestone 4 focused on developing the user interface and integrating the frontend with the backend APIs to provide an interactive bug diagnosis and management experience.
+
+### M4.1 – Frontend Application Development
+
+Developed the frontend using React.js and Vite to provide an interface for interacting with the Intelligent Bug Diagnosis Platform.
+
+**Key Features:**
+
+- Developed the main application interface.
+- Integrated frontend components with FastAPI backend endpoints.
+- Implemented bug submission and bug listing interfaces.
+- Added structured diagnosis report presentation.
+- Displayed individual agent findings and execution statuses.
+- Implemented frontend API communication and response handling.
+
+### M4.2 – Authentication and Access Management
+
+Implemented an authentication mechanism to protect application functionality.
+
+**Key Features:**
+
+- Password-based login functionality.
+- Backend authentication API integration.
+- Signed bearer access-token generation and validation.
+- Protected API requests using authentication tokens.
+- Session-based token handling in the frontend.
+- Logout functionality and expired-session handling.
+
+### M4.3 – Analytics and Resolution Management
+
+Developed additional application modules to support defect analysis and resolution management.
+
+**Key Features:**
+
+- Implemented a defect analytics dashboard.
+- Displayed bug summaries and defect-related statistics.
+- Added analytics for understanding defect patterns.
+- Implemented resolution submission and management functionality.
+- Added developer confirmation and approval/rejection workflow.
+- Maintained resolution-related audit information.
+- Implemented safeguards for verified-resolution indexing.
+
+### M4.4 – Technical Documentation and Final Demonstration
+
+Worked on consolidating the technical documentation and preparing the application for final demonstration.
+
+**Documentation Activities:**
+
+- Documented the overall system architecture.
+- Documented the five-agent diagnosis pipeline.
+- Recorded the historical defect retrieval workflow.
+- Documented frontend and backend integration.
+- Prepared API and setup instructions.
+- Consolidated milestone implementation and testing information.
+- Prepared deployment instructions and demonstration details.
+
+### Milestone 4 Outcome
+
+Successfully developed the React-based application interface and integrated it with the FastAPI backend. The application supports authenticated access, bug submission and retrieval, structured diagnosis reports, defect analytics, and resolution management.
+
+The frontend and backend were prepared for demonstration through the configured deployment setup.
+
+**Milestone 4 Status: Completed**
+
+---
+
+## 🚀 Project Development – Milestone 5
+
+**Milestone 5: Testing, Evaluation, Deployment & Final Validation**
+
+Milestone 5 focused on validating the complete application, evaluating the historical retrieval system, testing the integrated diagnosis workflow, and preparing the project for deployment and demonstration.
+
+### M5.1 – Backend Testing and Validation
+
+Performed backend testing to verify the correctness and reliability of the application modules.
+
+**Validation Activities:**
+
+- Unit testing of individual agent modules.
+- API endpoint testing.
+- Bug submission and retrieval validation.
+- Database persistence verification.
+- Authentication and protected API testing.
+- Multi-agent orchestration testing.
+- Resolution workflow validation.
+- Error handling and input validation checks.
+
+**Recorded Testing Result:**
+
+- Integrated backend test suite: 79 tests passed.
+- Test command: `python -m pytest --ignore=test_gemini.py -v`
+- Two warnings were recorded during the test run.
+
+### M5.2 – Historical Retrieval Evaluation
+
+Evaluated the semantic retrieval pipeline using selected historical bug queries.
+
+**Evaluation Metrics:**
+
+| Metric | Recorded Result |
+|---|---:|
+| Historical bug records | 100 |
+| Indexed chunks | 404 |
+| Recall@5 | 1.00 |
+| Mean Reciprocal Rank (MRR) | 1.00 |
+| Mean retrieval latency | 12.67 ms |
+| Median retrieval latency | 12.49 ms |
+| P95 retrieval latency | 14.70 ms |
+
+Eight selected queries were used for the retrieval evaluation. Four unrelated queries were also tested and returned no evidence under the tested conditions.
+
+These results represent the selected evaluation samples and should not be interpreted as general accuracy guarantees.
+
+### M5.3 – End-to-End Integration Testing
+
+Validated the complete bug diagnosis workflow from submission to structured diagnosis report generation.
+
+**Validation Activities:**
+
+- Tested bug submission through the frontend and backend.
+- Verified automatic execution of all five agents.
+- Checked structured agent outputs and execution statuses.
+- Verified historical defect retrieval and similar bug results.
+- Tested root cause hypothesis generation.
+- Verified remediation recommendations and testing steps.
+- Checked persistence of diagnosis results.
+- Retrieved previously submitted bugs through API endpoints.
+- Validated the frontend production build.
+
+**Recorded End-to-End Results:**
 
 | Metric | Result |
 |---|---:|
-| Historical bug records | 100 |
-| Total generated chunks | 664 |
-| Description chunks | 117 |
-| Comment chunks | 381 |
-| Stack trace chunks | 166 |
+| Successful synthetic API submissions | 3/3 |
+| Completed orchestration workflows | 3/3 |
+| Mean execution time | 36.52 seconds |
+| Median execution time | 39.57 seconds |
+| Maximum execution time | 60.51 seconds |
 
-These results demonstrate the initial preparation of the historical defect knowledge base.
+The results are based on three synthetic submissions and are not a production performance benchmark.
+
+### M5.4 – Deployment and Demonstration
+
+Prepared the application for online demonstration using separate frontend and backend hosting arrangements.
+
+**Deployment Configuration:**
+
+| Component | Technology |
+|---|---|
+| Frontend | React.js + Vite |
+| Frontend Hosting | Vercel |
+| Backend | Python + FastAPI |
+| Backend Exposure | Cloudflare Quick Tunnel |
+| Database | SQLite |
+| API Communication | REST APIs |
+
+**Deployment Activities:**
+
+- Built the frontend for production.
+- Deployed the frontend application to Vercel.
+- Configured the backend API URL using environment variables.
+- Exposed the locally running FastAPI backend through Cloudflare Quick Tunnel.
+- Connected the deployed frontend with the backend API.
+- Verified application access through the deployed frontend.
+
+**Frontend Deployment:**
+
+https://infosys-springboard-internship-three.vercel.app/
+
+**Deployment Note:** The frontend is hosted on Vercel, while the backend runs on the developer's local machine and is exposed through a temporary Cloudflare Quick Tunnel. This is a demonstration deployment, not a permanent production backend.
+
+### M5.5 – Security and Final Validation
+
+Performed final checks to improve the security and reliability of the demonstration application.
+
+**Key Activities:**
+
+- Implemented protected backend API access.
+- Used signed authentication tokens.
+- Configured environment variables for sensitive credentials.
+- Excluded sensitive configuration files from version control.
+- Validated uploaded file types and size restrictions.
+- Checked API request validation and error handling.
+- Reviewed resolution approval and audit mechanisms.
+- Documented deployment limitations and future improvements.
+
+### Milestone 5 Outcome
+
+Completed the final testing, evaluation, and demonstration preparation of the Intelligent Bug Diagnosis Platform.
+
+The integrated application supports bug submission, historical defect retrieval, five-agent diagnosis, structured root cause analysis, duplicate detection, remediation recommendations, analytics, and resolution management.
+
+The project was validated through backend tests, retrieval evaluation, API integration checks, end-to-end diagnosis testing, and frontend production builds.
+
+**Milestone 5 Status: Completed**
 
 ---
-## 🔄 Overall System Workflow
 
-The platform follows an integrated five-agent intelligent bug diagnosis workflow:
+## 🎯 Overall Project Completion
 
-1. **Bug Submission:** Developer submits a bug report with relevant details, logs, stack traces, and optional attachments.
-2. **Validation:** Backend validates the submitted information and uploaded files.
-3. **Storage:** Bug report is stored with a unique identifier in the database.
-4. **Triage Analysis:** Triage Agent classifies the bug category, severity, priority, and potentially affected component.
-5. **Log Analysis:** Log Analysis Agent examines stack traces and error logs to identify exceptions, error messages, and failure locations.
-6. **Root Cause Analysis:** Root Cause Agent generates potential root cause hypotheses using current bug evidence and retrieved historical defect information.
-7. **Duplicate Detection:** Duplicate Detection Agent identifies likely duplicate and related bug reports using semantic similarity.
-8. **Remediation:** Remediation Agent generates possible corrective actions, implementation guidance, and validation steps.
-9. **Result Integration:** Findings from all five agents are integrated and persisted with the original bug report.
-10. **Report Presentation:** The React frontend displays a unified structured diagnosis report containing agent findings, evidence, confidence scores, historical references, and recommendations.
-11. **Bug Retrieval:** Previously submitted bug reports and their persisted diagnosis results can be retrieved using their unique bug IDs.
+The Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance was developed through five milestones, progressing from the initial bug submission and historical defect knowledge base to a complete multi-agent diagnosis application.
 
----
+The final system integrates React.js, FastAPI, SQLite, Sentence Transformers, FAISS, and LLM-based reasoning to support automated software bug analysis and fix recommendation assistance.
 
-## 📁 Project Structure
+The platform combines five specialized agents with historical defect retrieval to generate structured diagnostic findings and possible remediation steps. The generated recommendations are advisory and require developer review and testing.
 
-```text
+**Overall Project Status: Completed – Milestones 1 to 5.**
+
+## Project Structure
+
+The following is a representative structure of the project. Individual
+files may vary as implementation evolves.
+
+``` text
 BugDiagnosisPlatform/
 │
 ├── backend/
 │   ├── main.py
+│   ├── auth.py
 │   ├── app_database.py
 │   ├── schemas.py
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   │
+│   ├── agents/
+│   │   ├── triage_agent.py
+│   │   ├── log_analysis_agent.py
+│   │   ├── root_cause_agent.py
+│   │   ├── duplicate_detection_agent.py
+│   │   └── remediation_agent.py
+│   │
+│   ├── routes/
+│   │   ├── bugs.py
+│   │   ├── analytics.py
+│   │   └── resolutions.py
+│   │
+│   ├── analytics/
+│   │   ├── analytics_service.py
+│   │   ├── clustering.py
+│   │   └── schemas.py
+│   │
+│   ├── data/
+│   │   ├── raw/
+│   │   │   └── eclipse/
+│   │   │       └── sample_data.csv
+│   │   └── processed/
+│   │       ├── bug_chunks.faiss
+│   │       ├── bug_metadata.json
+│   │       └── historical_bugs.db
+│   │
+│   ├── uploads/
 │   ├── retrieval.py
+│   ├── verified_retrieval.py
 │   ├── chunking.py
-│   ├── generate_embeddings.py
-│   │
-│   ├── [Bug submission and API modules]
-│   ├── [Historical dataset files]
-│   ├── [Generated embedding files]
-│   ├── [Database files]
-│   │
-│   └── requirements.txt
+│   └── generate_embeddings.py
+│
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── api.js
+│   │   ├── DiagnosisReport.jsx
+│   │   ├── main.jsx
+│   │   ├── styles.css
+│   │   └── components/
+│   │       └── analytics/
+│   │           └── AnalyticsDashboard.jsx
+│   ├── package.json
+│   └── vite.config.js
 │
 ├── README.md
-│
 └── .gitignore
 ```
 
-*The structure above highlights the main backend components; additional files and directories depend on the current implementation.*
+------------------------------------------------------------------------
 
----
+## Installation and Local Setup
 
-## 🧪 Testing and Validation
+### Prerequisites
 
-Testing and validation are performed throughout the development of the platform.
+-   Windows, macOS, or Linux.
+-   Python 3.10 or later (the development environment used Python
+    3.13.5).
+-   Node.js 18 or later.
+-   npm.
+-   Git.
+-   A Groq API key for LLM-based Root Cause and Remediation agents.
 
-### Milestone 1 Validation
+### 1. Clone the repository
 
-- Backend server startup and health check.
-- Bug report submission through REST APIs.
-- Unique bug ID generation.
-- Request validation.
-- Database insertion and retrieval.
-- Historical dataset processing.
-- Text chunk generation.
-- Embedding generation.
-- Semantic similarity retrieval.
+``` bash
+git clone https://github.com/Chevva-Bhavanica/Infosys-Springboard-Internship.git
+cd Infosys-Springboard-Internship
+```
 
-### Milestone 2 Validation
+If you already have the project folder, open a terminal in that folder
+instead.
 
-- Triage Agent severity classification.
-- Priority assessment and component identification.
-- Triage confidence scoring and reasoning.
-- Log Analysis Agent stack trace parsing.
-- Exception and error message identification.
-- Failure point identification.
-- Integrated execution of both agents.
-- API POST request validation.
-- API GET request validation.
-- Verification of persisted agent context.
-- FastAPI Swagger API documentation testing.
+### 2. Set up the backend
 
-### Milestone 3 Validation
+Windows CMD:
 
-- Root Cause Agent hypothesis generation and evidence validation.
-- Duplicate Detection Agent semantic similarity matching.
-- Identification of likely duplicate and related issues.
-- Remediation Agent recommendation generation.
-- Validation of recommendation implementation and testing steps.
-- Verification of historical evidence and evidence classifications.
-- Five-agent orchestration and integration testing.
-- Verification of persisted results through GET API requests.
-- Structured diagnosis report rendering in the React frontend.
-- Confidence score and agent execution status verification.
-- Backend test suite execution.
-- Frontend production build validation.
+``` cmd
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
 
-### API Testing
+If the virtual environment already exists, do not recreate it; activate
+it:
 
-FastAPI Swagger documentation:
+``` cmd
+.venv\Scripts\activate
+```
 
-`http://127.0.0.1:8000/docs`
+### 3. Set up the frontend
 
----
+Open another terminal:
 
-## 💡 Expected Impact
+``` cmd
+cd frontend
+npm install
+```
 
-The platform aims to:
+------------------------------------------------------------------------
 
-- Reduce manual debugging effort.
-- Improve identification of previously reported defects.
-- Reuse knowledge from historical software bugs.
-- Accelerate root cause investigation.
-- Provide context-aware fix recommendations.
-- Improve software development and maintenance productivity.
+## Configuration
 
----
+Create a local environment file at:
 
-## 👩‍💻 Project Information
+``` text
+backend/.env
+```
 
-**Project Title:** Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance
+Use `backend/.env.example` as the template when available. Configure the
+variables required by the local application:
 
-**Program:** Infosys Springboard Virtual Internship Program
+``` env
+GROQ_API_KEY=replace_with_your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-120b
 
-**Milestone:** Milestones 1, 2 & 3 – Foundation, Intelligent Bug Analysis, Five-Agent Diagnosis & Fix Recommendation
+APP_LOGIN_PASSWORD=choose_a_strong_password
+APP_AUTH_SECRET=replace_with_a_long_random_secret
 
-**Domain:** Artificial Intelligence | Machine Learning | Software Engineering | NLP | RAG
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+```
 
-**Primary Language:** Python
+The exact environment variables depend on the enabled integrations and
+current configuration. Keep `.env` private and do not commit it to
+GitHub.
 
-**Repository:** [Add your GitHub Repository Link]
+**Never paste real API keys, passwords, signing secrets, or access
+tokens into README files, source code, screenshots, or public issue
+reports.**
 
----
+------------------------------------------------------------------------
+
+## Running the Application
+
+### Backend --- Terminal 1
+
+From the project root:
+
+``` cmd
+cd backend
+.venv\Scripts\activate
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Backend endpoints:
+
+-   API root: `http://127.0.0.1:8000/`
+-   Swagger documentation: `http://127.0.0.1:8000/docs`
+-   Health check: `http://127.0.0.1:8000/api/health`
+
+### Frontend --- Terminal 2
+
+``` cmd
+cd frontend
+npm run dev
+```
+
+Open the local URL printed by Vite, normally:
+
+``` text
+http://localhost:5173
+```
+
+Keep both terminal windows running while using the local application.
+
+------------------------------------------------------------------------
+
+## Authentication
+
+The application includes a password-based login flow.
+
+-   The login endpoint validates the configured application password.
+-   Successful login returns a signed bearer access token.
+-   The frontend stores the active token in session storage and attaches
+    it to protected API requests.
+-   Protected bug, analytics, and resolution routes require
+    authentication.
+-   The token has a configured lifetime; users may need to sign in again
+    after expiry.
+-   The health endpoint remains available for service checks.
+
+Configure `APP_LOGIN_PASSWORD` and `APP_AUTH_SECRET` in the backend
+environment. Use a strong password and a long, randomly generated
+signing secret.
+
+The current login design is a shared application-password model. It
+should not be represented as a full role-based identity and
+authorization system.
+
+------------------------------------------------------------------------
+
+## API Overview
+
+The backend exposes REST APIs under the `/api` prefix. The exact request
+and response schemas are available in the running Swagger documentation
+at `http://127.0.0.1:8000/docs`.
+
+  ------------------------------------------------------------------------
+  Method                   Endpoint                Purpose
+  ------------------------ ----------------------- -----------------------
+  `GET`                    `/api/health`           Check backend health
+
+  `POST`                   `/api/auth/login`       Authenticate and obtain
+                                                   an access token
+
+  `POST`                   `/api/bugs`             Submit a bug report and
+                                                   trigger processing
+
+  `GET`                    `/api/bugs`             List recent submitted
+                                                   bugs
+
+  `GET`                    `/api/bugs/{bug_id}`    Retrieve a bug and its
+                                                   stored diagnosis
+                                                   context
+
+  `/api/analytics/...`     Analytics routes        Retrieve defect
+                                                   analytics
+
+  `/api/resolutions/...`   Resolution routes       Manage resolution
+                                                   submission and approval
+                                                   workflow
+  ------------------------------------------------------------------------
+
+### Bug submission fields
+
+The submission API supports the following report fields:
+
+-   `title` --- required.
+-   `description` --- required.
+-   `severity` --- `Low`, `Medium`, `High`, or `Critical`.
+-   `project_name`.
+-   `programming_language`.
+-   `stack_trace`.
+-   `error_logs`.
+-   `files` --- optional uploaded attachments.
+
+### Upload validation
+
+-   Maximum 5 files per submission.
+-   Maximum 10 MB per file.
+-   Maximum 25 MB total.
+-   Supported extensions: `.txt`, `.log`, `.json`, `.csv`, `.pdf`.
+-   Text files are checked for UTF-8 validity.
+-   JSON files are checked for valid JSON syntax.
+-   PDF uploads are checked for a PDF signature.
+
+Use Swagger UI to inspect the complete endpoint schemas and test
+authenticated API calls.
+
+------------------------------------------------------------------------
+
+## Testing and Evaluation
+
+Testing was performed throughout the project milestones, including
+agent-level tests, API tests, retrieval experiments, integration checks,
+and frontend production builds.
+
+### Recorded automated test result
+
+The recorded integrated backend test command was:
+
+``` cmd
+python -m pytest --ignore=test_gemini.py -v
+```
+
+Recorded result in the project documentation:
+
+  Metric                    Result
+  ---------------- ---------------
+  Passed tests                  79
+  Warnings                       2
+  Execution time     59.28 seconds
+
+The warnings in that run concerned deprecated FastAPI startup-event
+handling. These results describe the recorded test run and may vary with
+later dependency or code changes.
+
+### Recorded historical retrieval evaluation
+
+Eight selected representative queries were used.
+
+  Metric                         Recorded result
+  ---------------------------- -----------------
+  Recall@5                                  1.00
+  Mean Reciprocal Rank (MRR)                1.00
+  Mean retrieval latency                12.67 ms
+  Median retrieval latency              12.49 ms
+  P95 retrieval latency                 14.70 ms
+
+All expected historical bug IDs ranked first for those selected queries.
+
+**Evaluation limitation:** the sample contained only eight selected
+queries. These results demonstrate behavior on the tested examples; they
+do not establish general retrieval accuracy across arbitrary software
+defects.
+
+### Insufficient-evidence checks
+
+Four unrelated queries were tested. All four returned zero evidence
+under the tested conditions. This is a preliminary check and requires a
+larger evaluation set.
+
+### Recorded end-to-end API tests
+
+Three synthetic bug submissions were tested through the API.
+
+  Metric                                Recorded result
+  ----------------------------------- -----------------
+  Successful HTTP responses                         3/3
+  Completed orchestration workflows                 3/3
+  Mean execution time                     36.52 seconds
+  Median execution time                   39.57 seconds
+  Maximum execution time                  60.51 seconds
+
+The sample size is small and should not be treated as a production
+performance benchmark.
+
+### Example validated diagnosis
+
+A representative Java login bug produced the following tested findings:
+
+-   Bug category: Functional.
+-   Severity: High.
+-   Priority: P1.
+-   Affected component: Authentication.
+-   Exception type: `NullPointerException`.
+-   Failure file: `LoginService.java`.
+-   Candidate failure line: 42.
+
+This example illustrates the structured outputs of the Triage and Log
+Analysis agents for the supplied test input. It does not imply that
+every report will contain the same fields or confidence.
+
+------------------------------------------------------------------------
+
+## Deployment
+
+### Current demonstration deployment
+
+The current demonstration arrangement separates the frontend and
+backend:
+
+  Component                     Hosting
+  ----------------------------- ---------------------------------------------
+  Frontend                      Vercel
+  Backend                       FastAPI running on the developer's computer
+  Public backend access         Cloudflare Quick Tunnel
+  Database and uploaded files   Local backend filesystem
+
+Frontend:
+
+https://infosys-springboard-internship-three.vercel.app/
+
+The backend is exposed temporarily through a Cloudflare Quick Tunnel.
+The tunnel URL is generated when the tunnel starts and may change
+between sessions.
+
+### Start the backend after restarting Windows
+
+Open CMD Window 1:
+
+``` cmd
+cd C:\Users\bhava\Desktop\BugDiagnosisPlatform\backend
+.venv\Scripts\activate
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Keep the window open.
+
+### Start Cloudflare Tunnel
+
+Open CMD Window 2:
+
+``` cmd
+cloudflared tunnel --url http://127.0.0.1:8000
+```
+
+Copy the newly generated `https://....trycloudflare.com` URL.
+
+### Update the Vercel API URL when the tunnel changes
+
+In Vercel:
+
+1.  Open the project dashboard.
+2.  Select **Settings → Environment Variables**.
+3.  Set `VITE_API_URL` to the new tunnel URL followed by `/api`.
+
+Example:
+
+``` text
+https://YOUR-CURRENT-TUNNEL.trycloudflare.com/api
+```
+
+4.  Save the environment variable.
+5.  Redeploy the frontend.
+
+If the tunnel URL has not changed, no environment-variable update or
+redeployment is required.
+
+### Deployment limitations
+
+This is a demonstration setup, not a permanently hosted backend. The
+developer's computer must remain powered on and connected to the
+internet. The Uvicorn and Cloudflare Tunnel processes must remain
+running. The Quick Tunnel URL is temporary. A production deployment
+would require a persistent backend host, durable database and file
+storage, secret management, monitoring, and stronger operational
+controls.
+
+------------------------------------------------------------------------
+
+## Security and Operational Notes
+
+-   Keep `.env` files out of version control.
+-   Never commit API keys, login passwords, signing secrets, or bearer
+    tokens.
+-   Use HTTPS for public access.
+-   Keep the backend and tunnel processes running only when the
+    demonstration is intended to be available.
+-   Do not upload confidential source code, production credentials,
+    customer information, or sensitive logs into a public demo.
+-   Uploaded files are stored on the backend filesystem in the current
+    local setup.
+-   Apply appropriate retention and deletion policies to uploaded
+    debugging artifacts.
+-   Review all generated recommendations before applying them.
+-   Approval audit fields are present in the resolution workflow; the
+    shared-password login should not be confused with individually
+    verified approver identities or a complete role-based authorization
+    system.
+
+------------------------------------------------------------------------
+
+## Known Limitations
+
+1.  **Historical dataset size:** the inspected historical knowledge base
+    contains 100 bug records and 404 indexed chunks. A larger and more
+    diverse dataset is needed for broader coverage.
+2.  **LLM availability:** Root Cause and Remediation depend on the
+    configured Groq API service and valid credentials.
+3.  **Diagnostic uncertainty:** generated root causes are hypotheses,
+    and generated fixes are suggestions.
+4.  **Similarity interpretation:** semantically similar reports can have
+    different causes. Similarity scores alone cannot establish
+    duplication.
+5.  **Evaluation size:** retrieval and end-to-end performance
+    measurements were collected from small selected samples.
+6.  **Verified-resolution population:** the inspected
+    verified-resolution index contained zero approved fixes; a populated
+    index and subsequent retrieval should be demonstrated before
+    claiming that knowledge-base growth has been validated end to end.
+7.  **Authentication scope:** the current password-based login is
+    suitable for a controlled demonstration but is not a complete
+    multi-user identity, role, or permission system.
+8.  **Deployment model:** the current backend is hosted on a local
+    computer and exposed through a temporary tunnel; it is not a
+    persistent production cloud service.
+9.  **Agent accuracy benchmarking:** a large manually labelled
+    ground-truth benchmark for root-cause and remediation accuracy has
+    not been established.
+
+------------------------------------------------------------------------
+
+## Future Enhancements
+
+-   Expand the historical defect knowledge base with additional
+    open-source datasets.
+-   Add more language-specific stack-trace parsers and diagnostic rules.
+-   Populate the verified-resolution knowledge base with real
+    developer-confirmed and approved fixes.
+-   Demonstrate subsequent retrieval of those verified fixes.
+-   Improve duplicate-detection thresholds using larger labelled
+    evaluation datasets.
+-   Establish a manually reviewed benchmark for root-cause and
+    remediation quality.
+-   Add multi-user authentication, developer/approver roles, and
+    identity-backed audit trails.
+-   Add automated regression-test generation and execution in a
+    controlled environment.
+-   Improve observability, logging, rate limiting, and error monitoring.
+-   Move the backend to persistent cloud infrastructure with durable
+    database and attachment storage.
+-   Optimize model calls, caching, and end-to-end latency.
+
+------------------------------------------------------------------------
+
+## Project Information
+
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------
+  Field                               Details
+  ----------------------------------- -----------------------------------------------------------------------------------------------------------------------
+  Project Title                       Intelligent Bug Diagnosis Platform with Fix Recommendation Assistance
+
+  Program                             Infosys Springboard Virtual Internship Program
+
+  Domain                              AI, ML, NLP, RAG, and Software Engineering
+
+  Frontend                            React, Vite, JavaScript
+
+  Backend                             Python, FastAPI
+
+  Database                            SQLite
+
+  Vector Search                       FAISS
+
+  Embedding Model                     `all-MiniLM-L6-v2`
+
+  LLM Provider                        Groq API
+
+  Repository                          [Chevva-Bhavanica/Infosys-Springboard-Internship](https://github.com/Chevva-Bhavanica/Infosys-Springboard-Internship)
+
+  Live Frontend Demo                  [Open Application](https://infosys-springboard-internship-three.vercel.app/)
+  -----------------------------------------------------------------------------------------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+## Conclusion
+
+The Intelligent Bug Diagnosis Platform demonstrates an integrated
+approach to AI-assisted software debugging. It combines bug submission
+and validation, historical defect retrieval, semantic similarity search,
+five specialized diagnosis agents, structured reporting, analytics, and
+a verified-resolution workflow.
+
+The project brings multiple debugging-support activities into a single
+application and provides developers with contextual evidence and
+actionable investigation guidance. Its outputs are intended to
+support---not replace---developer analysis, code review, and testing.
 
 **Built as part of the Infosys Springboard Virtual Internship Program.**
